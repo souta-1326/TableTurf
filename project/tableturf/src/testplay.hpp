@@ -11,6 +11,24 @@
 #include "AI_ISMCTS.hpp"
 #include "AI_PV_ISMCTS_group.hpp"
 #include "print_board_log.hpp"
+
+/**
+ * @brief ニューラルネットワークAI（PV-ISMCTS）と従来のMCTS（AI_ISMCTS）を対戦させて勝率を評価する関数
+ * 
+ * @tparam stage 対戦ステージ型
+ * @param num_games 対戦試合数
+ * @param num_threads OpenMPスレッド数
+ * @param model 学習済みTorchScriptモデル
+ * @param device 実行デバイス (CUDA / MPS / CPU)
+ * @param dtype テンソルデータ型
+ * @param PV_ISMCTS_num_simulations PV-ISMCTSのシミュレーション回数
+ * @param simple_ISMCTS_num_simulations 対戦相手（従来ISMCTS）のシミュレーション回数
+ * @param diff_bonus 勝敗評価のマス差ボーナス係数
+ * @param deck_P1s P1（モデル側）のデッキリスト
+ * @param deck_P2s P2（相手側）のデッキリスト
+ * @param logging デバッグログ出力有無
+ * @return float P1側の平均勝率 (-1.0〜+1.0)
+ */
 template<class stage> float testplay(
  int num_games,int num_threads,
  const torch::jit::script::Module &model,c10::Device device,c10::ScalarType dtype,

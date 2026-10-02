@@ -6,6 +6,9 @@
 #include "deck.hpp"
 #include "agent.hpp"
 
+/**
+ * @brief ターンの盤面サマリー（スコア、SPポイント、手札各カードの合法手数）をコンソールに出力する
+ */
 template<class stage> void print_board_log(const Board<stage> &board,const Deck &deck_P1,const Deck &deck_P2){
   std::cout << "Turn " << board.current_turn << ":\n";
   

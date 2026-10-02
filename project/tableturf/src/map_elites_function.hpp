@@ -4,6 +4,10 @@
 #include "card_database.hpp"
 #include "deck.hpp"
 #include "xorshift64.hpp"
+
+/**
+ * @brief 重複のない15枚のランダムなカードからなるデッキを生成する
+ */
 Deck get_random_individual(){
   std::vector<int> card_id_in_deck(Deck::N_CARD_IN_DECK);
   std::vector<short> is_used_card_id(N_card+1);

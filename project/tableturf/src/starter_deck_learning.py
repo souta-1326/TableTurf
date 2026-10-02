@@ -1,3 +1,17 @@
+"""
+starter_deck_learning.py: ナワバトラー深層強化学習（AlphaZero型自己対戦学習）メインスクリプト
+
+パイプライン概要:
+1. C++自己対戦プログラム (build/starter_deck_selfplay) をサブプロセスとして実行:
+   - 最新モデルの性能評価 (testplay)
+   - 自己対戦による探索データの収集 (selfplay)
+2. 収集した局面データを PyTorch DataLoader 形式に変換
+3. ニューラルネットワークの学習 (train_mps または train_cuda):
+   - 方策損失: CrossEntropyLoss (行動選択・初手引き直し)
+   - 価値損失: MSELoss (勝率予測 -1.0〜+1.0)
+4. 更新されたモデルを TorchScript (.pt) 形式で保存し、次の自己対戦サイクルへ引き渡す
+"""
+
 import torch
 from torch import nn,optim
 import torch.nn.functional as F

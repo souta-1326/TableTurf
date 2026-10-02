@@ -1,6 +1,11 @@
 #pragma once
 #include <tuple>
 #include <functional>
+
+/**
+ * @file hash.hpp
+ * @brief std::tuple を std::unordered_map のキーとして使用するためのハッシュ関数オブジェクト
+ */
 template<class T> size_t HashCombine(const size_t seed,const T &v){
     return seed^(std::hash<T>()(v)+0x9e3779b9+(seed<<6)+(seed>>2));
 }

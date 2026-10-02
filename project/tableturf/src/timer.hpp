@@ -5,6 +5,10 @@
 #if __has_include(<torch/mps.h>)
 #include <torch/mps.h>
 #endif
+
+/**
+ * @brief CUDA / Apple Silicon MPS の非同期処理同期に対応した高精度タイマー構造体
+ */
 struct Timer{
   std::chrono::system_clock::time_point timer;
   c10::Device device;

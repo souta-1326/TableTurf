@@ -3,6 +3,16 @@ import numpy as np
 from .common import*
 from .network import*
 
+"""
+Datasets: C++側のBuffer::writeで出力されたテキストデータをPyTorch Datasetとして読み込むクラス
+
+データ形式 (各サンプル11行):
+1〜5行目: 盤面チャンネル (ch 0〜4: 通常マス、SPマス、壁)
+6〜7行目: 全面1埋めされるチャンネル数とそのインデックス一覧 (ターン、SPポイント、未使用カード)
+8〜9行目: 行動方策の正確率スパースリスト (index, probability)
+10行目: 初手引き直し方策 (2値)
+11行目: 勝敗価値 (-1.0〜+1.0)
+"""
 class Datasets(torch.utils.data.Dataset):
   def __init__(self):
     self.inputs_first5 = []

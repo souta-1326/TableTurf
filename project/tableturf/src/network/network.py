@@ -23,19 +23,27 @@ class ResBlock(nn.Module):
     x = F.relu(x)
     return x
 
-# 入力 (batch_size,N_card*2+41,stage::h,stage::w)
-# 1x2 通常マス
-# 1x2 SPマス
-# 1 壁・盤面外
-# 12 何ターン目か
-# 12x2 SPポイントがkポイント以上溜まっているか(1≤k≤12)
-# N_card x2 デッキに含まれる未使用カード(手札を含む)か
-
-# 出力 (batch_size,(N_CARD*(H*W*8+1),(1)))
+# 入力テンソル構造: (batch_size, INPUT_C, stage::h, stage::w)
+# - ch 0, 1: P1の通常マス, P1のSPマス
+# - ch 2, 3: P2の通常マス, P2のSPマス
+# - ch 4: 壁および盤面外
+# - ch 5〜16 (12ch): 現在のターン数
+# - ch 17〜28 (12ch): P1のSPポイント蓄積状況 (1〜12以上)
+# - ch 29〜40 (12ch): P2のSPポイント蓄積状況 (1〜12以上)
+# - ch 41〜40+N_card: P1の未使用カードフラグ
+# - ch 41+N_card〜40+N_card*2: P2の未使用カードフラグ
 INPUT_C = N_CARD*2+41
 ACTION_SPACE_OF_EACH_CARD = H*W*8+1
 
 class AlphaZeroResNet(nn.Module):
+  """
+  ナワバトラー用AlphaZero型ResNetモデル
+  
+  出力:
+  1. logits_action: 行動方策 (カードID × (H*W*8 + パス1))
+  2. logits_redraw: 初手引き直し方策 (2次元: キープ / 引き直し)
+  3. value: 盤面勝率評価値 (-1.0〜+1.0, tanh)
+  """
   def __init__(self,H:int,W:int,n_blocks=19,filters=256,use_bias=False):
     super(AlphaZeroResNet,self).__init__()
 

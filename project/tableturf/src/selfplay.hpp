@@ -12,7 +12,21 @@
 #include "common.hpp"
 #include "AI_PV_ISMCTS_group.hpp"
 #include "print_board_log.hpp"
-//diff_bonusを加味したP1のfinal_valueの平均を返す
+/**
+ * @brief 強化学習用の自己対戦を実行し、リプレイバッファに学習サンプルを蓄積する関数
+ * 
+ * AlphaZeroの自己対戦仕様:
+ * - 序盤3ターン (PROPOTIONAL_SELECTED_TURN = 3) は、MCTSの訪問回数に比例した確率で行動を選択（探索の多様性確保）
+ * - それ以降のターンは、訪問回数最大の最善手を選択（高精度な終盤収束）
+ * - 終局後、勝敗結果 (+1 / -1) を逆伝播してバッファへ追加
+ * 
+ * @tparam stage 対戦ステージ型
+ * @param num_games 並列対戦ゲーム数
+ * @param num_threads OpenMP並列スレッド数
+ * @param model 現在のニューラルネットワークモデル
+ * @param buffer 学習サンプルを格納するリプレイバッファ
+ * @return float P1側の平均勝率
+ */
 template<class stage> float selfplay(
  int num_games,int num_threads,
  const torch::jit::script::Module &model,c10::Device device,c10::ScalarType dtype,

@@ -9,15 +9,25 @@
 #include "deck.hpp"
 #include "choice.hpp"
 #include "common.hpp"
+
+/**
+ * @brief 自己対戦で収集された1手分の学習サンプル構造体
+ */
 template<class stage> struct Sample{
-  Board<stage> board;
-  bool is_redraw_phase;
-  Deck deck_P1,deck_P2;
-  std::vector<float> policy_redraw;
-  std::vector<std::pair<Choice<stage>,float>> policy_action;
-  float value;
+  Board<stage> board;                                   ///< 局面盤面
+  bool is_redraw_phase;                                 ///< 初手引き直しフェーズか否か
+  Deck deck_P1, deck_P2;                                ///< 両者のデッキ状態
+  std::vector<float> policy_redraw;                     ///< 引き直しのMCTS探索分布
+  std::vector<std::pair<Choice<stage>,float>> policy_action; ///< 各合法手のMCTS訪問回数比率
+  float value;                                          ///< 最終勝敗価値 (-1.0〜+1.0)
 };
 
+/**
+ * @brief 自己対戦データをメモリおよびファイル上で管理するリプレイバッファクラス
+ * 
+ * 指定された最大容量 (max_size) のFIFOキュー（リングバッファ）として機能し、
+ * 古いデータを破棄しながら最新の対戦履歴を保持・ファイルへ保存します。
+ */
 template<class stage> class Buffer{
   std::deque<Sample<stage>> buffer;
   long long max_size;

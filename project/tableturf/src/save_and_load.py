@@ -1,3 +1,6 @@
+"""
+save_and_load.py: PyTorchモデルの保存・読み込みおよびTorchScript（C++用）トレースエクスポートユーティリティ
+"""
 import torch
 from torch import nn
 from config import*
@@ -10,6 +13,7 @@ import datetime
 import pickle
 
 def generate_model_path() -> str:
+  """タイムスタンプ付きの新規モデルファイルパスを生成"""
   return f"model/model_{str(datetime.datetime.today()).replace(' ','_')}.pt"
 
 def save_model(model:nn.Module,save_model_path):

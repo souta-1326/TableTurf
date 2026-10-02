@@ -21,24 +21,40 @@
 
 template<class stage> class AI_PV_ISMCTS_Group;
 
-//常に手札からランダムに選んでパスするAI
+/**
+ * @brief Policy-Value不完全情報モンテカルロ木探索（PV-ISMCTS）AIエージェント
+ * 
+ * AlphaZeroのアルゴリズム（PUCT木探索 ＋ ポリシー・バリュー深層学習ネットワーク）を
+ * ナワバトラーの不完全情報同時手番環境（ISMCTS）に拡張・統合した高度なAIです。
+ * 
+ * 主な仕組み:
+ * 1. 決定化 (Determinization): 相手の見えない手札をサンプリング。
+ * 2. PUCT選択 (PUCB_score): 方策ヘッドの事前確率 P と訪問回数 N、累積価値 W から
+ *    AlphaZero型PUCT式で探索方向を決定。
+ * 3. NN評価 (Evaluation): ロールアウトの代わりに深層学習モデル (TorchScript) を呼び出し、
+ *    盤面状態テンソルから方策（Policy）と勝率価値（Value: -1.0〜+1.0）を一括推論。
+ * 4. ディリクレノイズ: 自己対戦（強化学習）時の探索多様性を高めるため、
+ *    ルートノードの事前確率にDirichlet雑音を付加可能。
+ * 5. 学習データの出力: 訪問回数分布 `get_policy_action()` および勝敗結果を抽出し、
+ *    強化学習用の訓練データセットを生成可能。
+ */
 template<class stage> class AI_PV_ISMCTS : public Agent<stage>{
  friend AI_PV_ISMCTS_Group<stage>;
  private:
-  //PVの設定
-  float c_base,c_init;
-  bool add_dirichlet_noise;
-  float alpha,eps;//ディリクレノイズ
+  // PUCT探索パラメータ
+  float c_base, c_init;
+  bool add_dirichlet_noise; ///< ルートノードにディリクレノイズを付加するか
+  float alpha, eps;         ///< ディリクレノイズのハイパーパラメータ
 
-  //MCTSの設定
-  int num_simulations;
-  float diff_bonus;//相手とのマス差にこれをかけた値が評価値に加算される
+  // MCTS探索パラメータ
+  int num_simulations;      ///< 1手あたりのシミュレーション回数
+  float diff_bonus;         ///< マス数差ボーナス係数
 
-  //network
+  // 深層学習モデル (LibTorch)
   std::optional<torch::jit::Module> model;
   c10::Device device;
   c10::ScalarType dtype;
-  torch::Tensor policy_action_tensor,policy_redraw_tensor,value_tensor;
+  torch::Tensor policy_action_tensor, policy_redraw_tensor, value_tensor;
 
   //search_actionの入力の盤面
   Board<stage> root_board_P1,root_board_P2;

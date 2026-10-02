@@ -8,6 +8,13 @@
 #include "deck.hpp"
 #include "map_elites.hpp"
 
+/**
+ * @brief MPI（Message Passing Interface）を用いた並列分散MAP-Elitesクラス
+ * 
+ * マスタープロセス（Rank 0）が個体の生成・アーカイブ管理を担当し、
+ * 各ワーカプロセス（Rank 1〜n）がISMCTSによる対戦勝率評価（計算負荷が高い処理）を
+ * ノード間で分散並列実行します。
+ */
 template<class Individual,class Feature1,class Feature2,class Fitness>
 class MAP_Elites_Parallel{
   static_assert(std::is_same<Individual,Deck>::value);
@@ -15,9 +22,9 @@ class MAP_Elites_Parallel{
   static_assert(std::is_same<Feature2,float>::value);
   static_assert(std::is_same<Fitness,float>::value);
 
-  int n_procs; //ノード数
-  int n_instances_each_proc; //1ノードあたりのインスタンス(Fitness値評価機構)数
-  std::vector<std::vector<short>> is_available_instance; //iノード目のj instance目をselfplayに使えるか
+  int n_procs; // プロセス数
+  int n_instances_each_proc; // 1プロセスあたりのインスタンス(Fitness値評価スレッド)数
+  std::vector<std::vector<short>> is_available_instance; // iプロセス目のjインスタンスが空いているか
 
   MAP_Elites<Individual,Feature1,Feature2,Fitness> map_elites;
 
@@ -65,7 +72,7 @@ void MAP_Elites_Parallel<Individual,Feature1,Feature2,Fitness>::steps(const int 
             Feature1 feature1 = receiver[0];
             Feature2 feature2 = receiver[1];
             Fitness fitness = receiver[2];
-            // std::cerr << "Recv:" << i << " " << j << ":";
+            std::cerr << "Recv:" << i << " " << j << ":";
             for(int card_id:evaluated_deck[i][j].get_deck()) std::cerr << card_id << " ";
             std::cerr << ":" << feature1 << " " << feature2 << " " << fitness << std::endl;
 

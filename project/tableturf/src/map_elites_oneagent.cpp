@@ -1,6 +1,19 @@
+/**
+ * @file map_elites_oneagent.cpp
+ * @brief MAP-Elitesを用いた高品質・多様デッキ自動生成プログラム (MPI並列実行)
+ * 
+ * 2次元特徴空間:
+ * - Feature 1: デッキ内カードのマス数（塗り面積）の平均値
+ * - Feature 2: デッキ内カードのマス数の分散
+ * - Fitness: 代表デッキ群 (test_deckset) とのISMCTS並列対戦による平均勝率
+ */
 #include <omp.h>
 #include <mpi.h>
-#include <bits/stdc++.h>
+#include <iostream>
+#include <vector>
+#include <string>
+#include <tuple>
+#include <cassert>
 #include <unistd.h>
 #include "card_database.hpp"
 #include "deck_database.hpp"
@@ -92,4 +105,5 @@ int main(int argc,char* argv[]){
 //2:31:00
 //mpirun -np 20 build/test_map_elites 4 1 5000 50 2 20 100 2500 80 5000 data/elites_interactive.txt
 //mpirun -np 5 build/test_map_elites 4 1 5000 50 2 20 100 2500 80 5000 data/elites_interactive.txt
-//mpirun -hostfile $SGE_JOB_HOSTLIST -np 10 build/test_map_elites 12 3 5000 50 2 20 100 2500 8 500 data/elites_interactive.txt
+//mpirun -hostfile $SGE_JOB_HOSTLIST -np 50 -map-by ppr:10:node build/test_map_elites 4 1 5000 50 2 20 100 2500 8 500 data/elites_interactive.txt
+//killall test_map_elites

@@ -2,7 +2,12 @@
 #include <cstdint>
 #include <random>
 #include <mutex>
-std::uint64_t xorshift64()
+
+/**
+ * @brief 高速な64ビット擬似乱数生成器 (Xorshift64)
+ * シミュレーション中の大量のランダム選択（ロールアウトや手札シャッフル）を最速で行うために使用
+ */
+inline std::uint64_t xorshift64()
 {
 	static std::random_device rng;
 	static std::mt19937_64 engine(rng());

@@ -8,6 +8,20 @@
 
 template<class Individual,class Feature1,class Feature2,class Fitness> class MAP_Elites_Parallel;
 
+/**
+ * @brief MAP-Elites（Multi-dimensional Archive of Phenotypic Elites）によるデッキ進化探索クラス
+ * 
+ * Quality Diversity（質の高い多様性）アルゴリズムに基づき、
+ * 2次元の特徴空間（Feature1, Feature2：例として平均マス数やSPコスト合計）を行列グリッドに分割し、
+ * 各セルごとに最も適応度（Fitness: 対戦勝率）が高いエリート個体（Deck）を保持・更新します。
+ * 
+ * 進行:
+ * 1. 初期個体 G 個をランダム生成
+ * 2. 突然変異（mutate）により新個体を生成
+ * 3. 個体の特徴量と適応度を計算
+ * 4. 該当セルの既存エリートより適応度が高ければ更新 (add)
+ * 5. 一定頻度で動的にグリッド境界を再配分 (remap)
+ */
 template<class Individual,class Feature1,class Feature2,class Fitness>
 class MAP_Elites{
   static_assert(std::is_same<Individual,Deck>::value);

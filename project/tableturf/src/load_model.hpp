@@ -10,6 +10,10 @@
 #else
 #warning <torch_tensorrt/torch_tensorrt.h> is not found
 #endif
+
+/**
+ * @brief TorchScript形式のモデルファイル(.pt)を読み込み、指定デバイスへ転送・評価モードに設定する
+ */
 torch::jit::Module load_model(const char* model_path,int gpu_id,c10::Device device,c10::ScalarType dtype){
   //GPUの排他制御
   static std::mutex load_mutex;

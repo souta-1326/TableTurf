@@ -1,10 +1,13 @@
+"""
+config_colab.py: Google Colab GPU環境用設定ファイル (CUDA 対応)
+"""
 import os
 
 num_cpus = 2
 num_gpus = 1
 device = "cuda"
 
-n_blocks = 19
+n_blocks = 3
 
 model_cpp_path = "model/model_cpp.pt"
 save_drive_dir_path = None #末尾は'/'
@@ -20,7 +23,7 @@ os.environ["MASTER_ADDR"] = "localhost"
 os.environ["MASTER_PORT"] = "50000"
 
 PV_ISMCTS_num_simulations = 800
-simple_ISMCTS_num_simulations = 5000
+simple_ISMCTS_num_simulations = 800
 dirichlet_alpha = 0.15
 eps = 0.25
 diff_bonus = 0.001

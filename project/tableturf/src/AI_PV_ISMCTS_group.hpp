@@ -19,6 +19,13 @@
 #include "dirichlet.hpp"
 #include "xorshift64.hpp"
 
+/**
+ * @brief 複数ゲームのPV-ISMCTSを束ねて、ニューラルネットワーク推論をバッチ化（一括実行）するクラス
+ * 
+ * GPUやマルチコアCPUで深層学習推論を行う際、1ゲームずつ推論するよりも複数ゲーム（例: 16〜32対戦）を
+ * 1つのバッチテンソルにまとめて `model.forward()` を呼ぶことで、スループットが劇的に向上します。
+ * 各ゲームの木探索（selection, expansion, backup）は独立して進めつつ、葉ノードのNN評価ステップのみ同期してバッチ実行します。
+ */
 template<class stage> class AI_PV_ISMCTS_Group : public Agent_Group<stage>{
   int group_size;
   int num_simulations;

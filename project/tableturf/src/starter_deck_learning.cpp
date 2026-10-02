@@ -16,6 +16,10 @@
 #include "buffer.hpp"
 #include "timer.hpp"
 #include "deck_database.hpp"
+
+/**
+ * @brief 各GPU/スレッドでモデル評価（testplay）および自己対戦（selfplay）を実行するメイン処理
+ */
 template<class stage> void run(
 const bool USE_TENSORRT,
 int num_threads_each_gpu,

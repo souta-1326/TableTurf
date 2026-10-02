@@ -1,6 +1,16 @@
 #pragma once
 #include <vector>
 #include "deck.hpp"
+
+/**
+ * @file deck_database.hpp
+ * @brief 定番・テスト用・研究用のデッキ定義データベース
+ * 
+ * - starter_deck: 初期デッキ（チュートリアル・公式初期構成）
+ * - frye_deck, peat, AI_deck: NPCデッキおよび強化学習用・探索用デッキ
+ * - diary_*: プレイヤー戦績・日記・環境調査から収集された実戦デッキ
+ * - test_deckset: 性能評価（testplay, deck_exam）で使用する代表デッキ8種セット
+ */
 const Deck starter_deck({6,13,22,28,40,34,45,52,55,56,159,137,141,103,92});
 const Deck frye_deck({72,98,99,100,137,122,145,159,151,54,55,135,124,57,61});
 const Deck diary_47({88,110,149,144,40,139,72,30,102,120,141,35,135,62,56});
@@ -15,5 +25,7 @@ const Deck diary_235({140,96,97,196,116,72,87,192,112,30,118,102,182,113,59});
 const Deck diary_267({92,138,126,52,11,179,109,53,16,44,84,113,137,57,205});
 const Deck diary_269({89,91,40,155,148,82,72,146,203,182,207,48,67,66,93});
 const Deck diary_350({155,91,143,52,76,152,24,75,150,7,79,148,209,82,146});
+const Deck peat({57,163,209,54,147,95,40,30,23,31,83,26,172,52,28});
+const Deck AI_deck({20,38,54,72,98,132,137,162,165,170,177,183,188,218,227});
 const std::vector<Deck> test_deckset
 ({starter_deck,diary_96,diary_147,diary_177,diary_224,diary_267,diary_269,diary_350});

@@ -1,0 +1,26 @@
+*.trace
+model
+*.pyc
+test*.cpp
+test*.py
+build
+jobscript*.sh
+
+# ログ・実行時出力
+console.txt
+console2.txt
+out.txt
+
+# データ・結果ディレクトリ
+data/
+log/
+result_graph/
+
+# ビルド済みバイナリ
+test3
+test3_2
+test6
+test7
+
+# OS生成ファイル
+.DS_Store

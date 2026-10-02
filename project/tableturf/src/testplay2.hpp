@@ -9,15 +9,31 @@
 #include "common.hpp"
 #include "AI_ISMCTS.hpp"
 #include "print_board_log.hpp"
-//単なるISMCTS同士で戦わせる
+/**
+ * @brief 従来のISMCTS同士をOpenMPで並列対戦させ、デッキの強さや探索回数別の勝率を評価する関数
+ * 
+ * MAP-Elitesのデッキ評価関数や、deck_exam等から呼び出されます。
+ * 
+ * @tparam stage 対戦ステージ型
+ * @param num_games 総試合数 (num_threadsの倍数である必要あり)
+ * @param num_threads OpenMP並列スレッド数
+ * @param simple_ISMCTS_num_simulations 各プレイヤーのMCTSシミュレーション回数
+ * @param diff_bonus 探索中のマス差ボーナス係数
+ * @param deck_P1s P1側デッキリスト
+ * @param deck_P2s P2側デッキリスト
+ * @param result_diff_bonus 最終勝敗判定に用いるボーナス係数 (-1の場合はdiff_bonusと同じ値を使用)
+ * @param logging デバッグログ出力有無
+ * @return float P1側の平均勝率 (-1.0〜+1.0)
+ */
 template<class stage> float testplay2(
  int num_games,int num_threads,
  int simple_ISMCTS_num_simulations,float diff_bonus,
  std::vector<Deck> deck_P1s,std::vector<Deck> deck_P2s,
- bool logging = false
+ float result_diff_bonus = -1,bool logging = false
  ){
   assert(deck_P1s.size() == num_games && deck_P2s.size() == num_games);
   assert(num_games % num_threads == 0);
+  if(result_diff_bonus == -1) result_diff_bonus = diff_bonus;
   float win_count = 0;
   #pragma omp parallel num_threads(num_threads)
   for(int loop=0;loop<num_games/num_threads;loop++){
@@ -68,7 +84,7 @@ template<class stage> float testplay2(
     }
 
     //勝敗判定
-    float value_P1 = board_P1.get_final_value(diff_bonus);
+    float value_P1 = board_P1.get_final_value(result_diff_bonus);
     #pragma omp critical
     {
       win_count += value_P1;

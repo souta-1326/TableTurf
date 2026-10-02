@@ -25,11 +25,11 @@ find_package(OpenMP)
 # MPI
 find_package(MPI REQUIRED)
 
-# add_executable(test-app test5.cpp)
-# target_link_libraries(test-app PUBLIC Threads::Threads OpenMP::OpenMP_CXX ${TORCH_LIBRARIES} ${TENSORRT_LIBRARIES} ${TORCHTRT_LIBRARIES})
-# target_include_directories(test-app PUBLIC ${TENSORRT_INCLUDE} ${TORCHTRT_INCLUDE})
-# target_compile_features(test-app PUBLIC cxx_std_20)
-# target_compile_options(test-app PUBLIC -O3 -Wall)
+add_executable(test-app test5.cpp)
+target_link_libraries(test-app PUBLIC Threads::Threads OpenMP::OpenMP_CXX ${TORCH_LIBRARIES} ${TENSORRT_LIBRARIES} ${TORCHTRT_LIBRARIES})
+target_include_directories(test-app PUBLIC ${TENSORRT_INCLUDE} ${TORCHTRT_INCLUDE})
+target_compile_features(test-app PUBLIC cxx_std_20)
+target_compile_options(test-app PUBLIC -O3 -Wall)
 
 add_executable(starter_deck_selfplay starter_deck_learning.cpp)
 target_link_libraries(starter_deck_selfplay PUBLIC Threads::Threads OpenMP::OpenMP_CXX ${TORCH_LIBRARIES} ${TENSORRT_LIBRARIES} ${TORCHTRT_LIBRARIES})
