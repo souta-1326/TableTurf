@@ -35,16 +35,16 @@ template<class stage> float selfplay(
  Buffer<stage> &buffer,
  bool logging = false
  ){
-  assert(deck_P1s.size() == num_games && deck_P2s.size() == num_games);
+  assert(deck_P1s.size() == static_cast<size_t>(num_games) && deck_P2s.size() == static_cast<size_t>(num_games));
 
-  omp_set_num_threads(num_threads);
+  const int effective_num_threads = std::max(1, num_threads);
 
   const int group_size = num_games*2;//1ゲーム2つ
   constexpr int PROPOTIONAL_SELECTED_TURN = 3;
   
   std::vector<std::vector<Sample<stage>>> records(group_size);
   AI_PV_ISMCTS_Group<stage>
-  agents(group_size,model,device,dtype,num_simulations,diff_bonus,true,dirichlet_alpha,eps,logging);
+  agents(group_size,model,device,dtype,num_simulations,diff_bonus,true,dirichlet_alpha,eps,logging,19652,1.25,effective_num_threads);
 
   std::vector<Board<stage>> board_P1s(num_games),board_P2s(num_games);
 
@@ -122,15 +122,8 @@ template<class stage> float selfplay(
       sample.value = -value_P1;
     }
   }
-  //bufferに突っ込む
-  static std::mutex buffer_mutex;//bufferの排他制御
-  buffer_mutex.lock();
-  for(int i=0;i<group_size;i++){
-    for(const Sample<stage> &sample:records[i]){
-      buffer.add_sample(sample);
-    }
-  }
-  buffer_mutex.unlock();
+  // Buffer自身の排他制御のもとで全サンプルを一括追加
+  buffer.add_samples(records);
 
   return sum_value_P1/num_games;
 }

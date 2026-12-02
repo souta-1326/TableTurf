@@ -11,29 +11,46 @@
 #warning <torch_tensorrt/torch_tensorrt.h> is not found
 #endif
 
+namespace detail {
+
+/**
+ * @brief モデル読込・TensorRTコンパイル全体で共有する単一ミューテックス
+ */
+inline std::mutex &model_load_mutex() {
+  static std::mutex mtx;
+  return mtx;
+}
+
+inline torch::jit::Module load_model_unlocked(const char *model_path, int gpu_id, c10::Device device, c10::ScalarType dtype) {
+  (void)gpu_id;
+  torch::jit::Module model = torch::jit::load(model_path);
+  model.to(device, dtype);
+  model.eval();
+  return model;
+}
+
+} // namespace detail
+
 /**
  * @brief TorchScript形式のモデルファイル(.pt)を読み込み、指定デバイスへ転送・評価モードに設定する
  */
-torch::jit::Module load_model(const char* model_path,int gpu_id,c10::Device device,c10::ScalarType dtype){
-  //GPUの排他制御
-  static std::mutex load_mutex;
-  std::lock_guard<std::mutex> guard(load_mutex);
-
-  torch::jit::Module model = torch::jit::load(model_path);
-  model.to(device,dtype);
-  model.eval();
-
-  return model;
+inline torch::jit::Module load_model(const char *model_path, int gpu_id, c10::Device device, c10::ScalarType dtype) {
+  std::lock_guard<std::mutex> guard(detail::model_load_mutex());
+  return detail::load_model_unlocked(model_path, gpu_id, device, dtype);
 }
-template<class stage> torch::jit::Module load_TensorRT_model(const char* model_path,int gpu_id,c10::Device device,c10::ScalarType dtype,int opt_batch_size,int max_batch_size){
-  //GPUの排他制御
-  static std::mutex load_mutex;
-  std::lock_guard<std::mutex> guard(load_mutex);
 
-  torch::jit::Module precompiled_model = load_model(model_path,gpu_id,device,dtype);
+/**
+ * @brief TorchScriptモデルを読み込み、TensorRTが利用可能な場合はコンパイルして返す
+ */
+template<class stage>
+torch::jit::Module load_TensorRT_model(const char *model_path, int gpu_id, c10::Device device, c10::ScalarType dtype, int opt_batch_size, int max_batch_size) {
+  std::lock_guard<std::mutex> guard(detail::model_load_mutex());
+  torch::jit::Module precompiled_model = detail::load_model_unlocked(model_path, gpu_id, device, dtype);
 
-  //TensorRTがない場合は、そのまま返す
+  // TensorRTがない場合は、そのまま返す
   #if not __has_include(<torch_tensorrt/torch_tensorrt.h>)
+  (void)opt_batch_size;
+  (void)max_batch_size;
   return precompiled_model;
   #else
   std::vector<int64_t> in_min = { 1, INPUT_C, stage::h, stage::w};

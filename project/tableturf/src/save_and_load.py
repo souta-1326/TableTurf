@@ -24,9 +24,10 @@ def save_model(model:nn.Module,save_model_path):
   if save_drive_dir_path != None:
     torch.save(model.state_dict(),save_drive_dir_path+save_model_path)
 
-def load_model(load_model_path:str):
-  model = network.AlphaZeroResNet(H,W,n_blocks=n_blocks).to(device)
-  model.load_state_dict(torch.load(load_model_path,map_location=device))
+def load_model(load_model_path:str, map_device=None):
+  target_device = device if map_device is None else map_device
+  model = network.AlphaZeroResNet(H,W,n_blocks=n_blocks).to(target_device)
+  model.load_state_dict(torch.load(load_model_path,map_location=target_device))
   return model
 
 def create_model_cpp(load_model_path:str):

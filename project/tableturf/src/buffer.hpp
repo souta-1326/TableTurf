@@ -1,10 +1,13 @@
 #pragma once
-#include <string>
-#include <vector>
+#include <algorithm>
 #include <deque>
-#include <utility>
 #include <fstream>
-#include <torch/script.h>
+#include <iomanip>
+#include <iterator>
+#include <mutex>
+#include <string>
+#include <utility>
+#include <vector>
 #include "board.hpp"
 #include "deck.hpp"
 #include "choice.hpp"
@@ -31,21 +34,40 @@ template<class stage> struct Sample{
 template<class stage> class Buffer{
   std::deque<Sample<stage>> buffer;
   long long max_size;
+  mutable std::mutex mutex_;
   static constexpr long long N_ROWS_OF_DATA = 11;
+
+  void add_sample_unlocked(const Sample<stage> &sample){
+    buffer.push_back(sample);
+    if(static_cast<long long>(buffer.size()) > max_size) buffer.pop_front();
+  }
 public:
   Buffer(long long max_size):max_size(max_size){}
-  constexpr long long get_max_size(){return max_size;}
-  long long get_current_size(){return buffer.size();}
+  constexpr long long get_max_size() const {return max_size;}
+  long long get_current_size() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return static_cast<long long>(buffer.size());
+  }
   void add_sample(const Sample<stage> &sample){
-    buffer.push_back(sample);
-    if(get_current_size() > get_max_size()) buffer.pop_front();
+    std::lock_guard<std::mutex> lock(mutex_);
+    add_sample_unlocked(sample);
+  }
+  void add_samples(const std::vector<std::vector<Sample<stage>>> &records){
+    std::lock_guard<std::mutex> lock(mutex_);
+    for(const auto &record : records){
+      for(const Sample<stage> &sample : record){
+        add_sample_unlocked(sample);
+      }
+    }
   }
   //ファイルに書き出し(keep_before_data=Trueのときは既にあるデータを残す)
   void write(std::string file_name,bool keep_before_data);
 };
 
 template<class stage> void Buffer<stage>::write(std::string file_name,bool keep_before_data){
-  long long next_size;
+  std::lock_guard<std::mutex> lock(mutex_);
+  const long long current_size = static_cast<long long>(buffer.size());
+  long long next_size = current_size;
   std::string kept_raws;
   if(keep_before_data){
     //既にあるデータの個数を取得
@@ -58,9 +80,9 @@ template<class stage> void Buffer<stage>::write(std::string file_name,bool keep_
       is_file_empty = true;
     }
     else is_file_empty = false;
-    long long discarded_size = std::max(0LL,before_size+get_current_size()-get_max_size());//捨てられるデータの個数
+    long long discarded_size = std::max(0LL,before_size+current_size-max_size);//捨てられるデータの個数
     long long kept_size = before_size-discarded_size;//保持されるデータの個数
-    next_size = std::min(before_size+get_current_size(),get_max_size());//ファイルに書き込まれるデータの個数
+    next_size = std::min(before_size+current_size,max_size);//ファイルに書き込まれるデータの個数
     long long ignored_raws = (is_file_empty ? 0:1+discarded_size*N_ROWS_OF_DATA);
     long long read_raws = kept_size*N_ROWS_OF_DATA;
 
@@ -87,7 +109,7 @@ template<class stage> void Buffer<stage>::write(std::string file_name,bool keep_
     fout << kept_raws;
   }
   else{
-    fout << get_current_size() << '\n';
+    fout << current_size << '\n';
   }
   for(const auto &[board,is_redraw_phase,deck_P1,deck_P2,policy_redraw,policy_action,value]:buffer){
     //入力

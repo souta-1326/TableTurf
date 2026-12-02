@@ -36,13 +36,17 @@ template<class stage> float testplay(
  std::vector<Deck> deck_P1s,std::vector<Deck> deck_P2s,
  bool logging = false
  ){
-  assert(deck_P1s.size() == num_games && deck_P2s.size() == num_games);
+  assert(deck_P1s.size() == static_cast<size_t>(num_games) && deck_P2s.size() == static_cast<size_t>(num_games));
 
-  omp_set_num_threads(num_threads);
+  const int effective_num_threads = std::max(1, num_threads);
 
-  AI_PV_ISMCTS_Group<stage> agent_P1s(num_games,model,device,dtype,PV_ISMCTS_num_simulations,diff_bonus,false,0,0,logging);
+  AI_PV_ISMCTS_Group<stage> agent_P1s(num_games,model,device,dtype,PV_ISMCTS_num_simulations,diff_bonus,false,0,0,logging,19652,1.25,effective_num_threads);
 
-  std::vector<AI_ISMCTS<stage>> agent_P2s(num_games,AI_ISMCTS<stage>(simple_ISMCTS_num_simulations,diff_bonus,get_action_greedy<stage>,logging));
+  std::vector<AI_ISMCTS<stage>> agent_P2s;
+  agent_P2s.reserve(num_games);
+  for(int i=0;i<num_games;i++){
+    agent_P2s.emplace_back(simple_ISMCTS_num_simulations,diff_bonus,get_action_greedy<stage>,logging && (i == 0));
+  }
 
   std::vector<Board<stage>> board_P1s(num_games),board_P2s(num_games);
 
@@ -66,7 +70,7 @@ template<class stage> float testplay(
     if(do_redraw_deck_P1s[i]) deck_P1s[i].reset();
   }
 
-  #pragma omp parallel for
+  #pragma omp parallel for num_threads(effective_num_threads)
   for(int i=0;i<num_games;i++){
     if(agent_P2s[i].redraw(deck_P2s[i])) deck_P2s[i].reset();
   }
@@ -77,7 +81,7 @@ template<class stage> float testplay(
   for(int current_turn = 1;current_turn <= Board<stage>::TURN_MAX;current_turn++){
     std::vector<Choice<stage>> choice_P1s = agent_P1s.get_actions(board_P1s,board_P2s,deck_P1s);
     std::vector<Choice<stage>> choice_P2s(num_games,{-1,-1,false});
-    #pragma omp parallel for
+    #pragma omp parallel for num_threads(effective_num_threads)
     for(int i=0;i<num_games;i++){
       choice_P2s[i] = agent_P2s[i].get_action(board_P2s[i],board_P1s[i],deck_P2s[i]);
     }

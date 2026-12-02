@@ -45,6 +45,6 @@ template<class stage> Choice<stage> AI_random<stage>::get_action(const Board<sta
 
 /// 関数ポインタ（MCTSロールアウト用）として呼び出せるヘルパー関数
 template<class stage> Choice<stage> get_action_random(const Board<stage> &board_P1, const Board<stage> &board_P2, const Deck &deck) {
-  static AI_random<stage> agent;
+  AI_random<stage> agent;
   return agent.get_action(board_P1, board_P2, deck);
 }

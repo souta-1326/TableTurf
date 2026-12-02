@@ -35,7 +35,7 @@ class MAP_Elites{
 
   std::vector<std::vector<std::optional<std::pair<Individual,Fitness>>>> MAP;
   std::vector<std::tuple<Individual,Feature1,Feature2,Fitness>> all_individuals;
-  int current_size;//現在のセルの数
+  int current_size = 0;//現在のセルの数
   std::vector<Feature1> boundaries1;//境界1
   std::vector<Feature2> boundaries2;//境界2
   
@@ -131,8 +131,8 @@ template<class Individual,class Feature1,class Feature2,class Fitness> void MAP_
 }
 
 template<class Individual,class Feature1,class Feature2,class Fitness> Individual MAP_Elites<Individual,Feature1,Feature2,Fitness>::generate_new_individual() const {
-  //G個体まではランダムに生成
-  if(all_individuals.size() < G) return get_random_individual();
+  //G個体まで、またはマップ未初期化(current_size==0)の間はランダムに生成
+  if(static_cast<int>(all_individuals.size()) < G || current_size <= 0) return get_random_individual();
   //それ以降は、MAPからランダムに個体をとって突然変異させる
   else{
     while(true){

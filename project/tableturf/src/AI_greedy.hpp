@@ -66,6 +66,6 @@ template<class stage> Choice<stage> AI_greedy<stage>::get_action(const Board<sta
 
 /// MCTSロールアウト方針関数として使用可能なヘルパー関数
 template<class stage> Choice<stage> get_action_greedy(const Board<stage> &board_P1, const Board<stage> &board_P2, const Deck &deck) {
-  static AI_greedy<stage> agent;
+  AI_greedy<stage> agent;
   return agent.get_action(board_P1, board_P2, deck);
 }

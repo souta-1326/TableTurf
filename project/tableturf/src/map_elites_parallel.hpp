@@ -1,19 +1,22 @@
 #pragma once
 #include <mpi.h>
-#include <iostream>
-#include <vector>
-#include <type_traits>
 #include <algorithm>
-#include <unistd.h>
+#include <array>
+#include <cassert>
+#include <iostream>
+#include <string>
+#include <type_traits>
+#include <vector>
 #include "deck.hpp"
 #include "map_elites.hpp"
 
 /**
  * @brief MPI（Message Passing Interface）を用いた並列分散MAP-Elitesクラス
- * 
- * マスタープロセス（Rank 0）が個体の生成・アーカイブ管理を担当し、
- * 各ワーカプロセス（Rank 1〜n）がISMCTSによる対戦勝率評価（計算負荷が高い処理）を
- * ノード間で分散並列実行します。
+ *
+ * マスタープロセス（Rank 0, instance 0）が個体の生成・アーカイブ管理を担当し、
+ * 各ワーカ（他スレッド・他プロセス）がISMCTSによる対戦勝率評価を分散並列実行します。
+ * MPI_Waitany によるイベント駆動待機と instance_id ベースのタグ設計により、
+ * ビジーウェイトによるロック飢餓および MPI_TAG_UB 超過を防いでいます。
  */
 template<class Individual,class Feature1,class Feature2,class Fitness>
 class MAP_Elites_Parallel{
@@ -24,12 +27,15 @@ class MAP_Elites_Parallel{
 
   int n_procs; // プロセス数
   int n_instances_each_proc; // 1プロセスあたりのインスタンス(Fitness値評価スレッド)数
-  std::vector<std::vector<short>> is_available_instance; // iプロセス目のjインスタンスが空いているか
+  std::vector<std::vector<short>> is_available_instance; // iプロセス目のjインスタンスを利用するか
 
   MAP_Elites<Individual,Feature1,Feature2,Fitness> map_elites;
 
  public:
-  static constexpr float FINISHER_VALUE = -333;
+  static constexpr int FINISHER_CARD_ID = -333;
+  static constexpr float FINISHER_VALUE = -333.0f;
+  static constexpr int RESULT_TAG_OFFSET = 10000;
+
   //マスター
   MAP_Elites_Parallel(
   int n_procs,int n_instances_each_proc,std::vector<std::vector<short>> &is_available_instance,
@@ -45,86 +51,81 @@ class MAP_Elites_Parallel{
 
 template<class Individual,class Feature1,class Feature2,class Fitness>
 void MAP_Elites_Parallel<Individual,Feature1,Feature2,Fitness>::steps(const int step_count,const int write_interval,const std::string file_name,const bool overwrite){
-  int run_or_finish_step_count = 0;//評価中か評価が終わっている個体生成数
-  int finish_step_count = 0;//評価が終わっている個体生成数
-  //評価中のインスタンス
-  std::vector<std::vector<short>> is_running(n_procs,std::vector<short>(n_instances_each_proc));
-  //評価値レシーバー
-  std::vector<std::vector<std::vector<float>>> receivers(n_procs,std::vector<std::vector<float>>(n_instances_each_proc,std::vector<float>(3)));
-  //もう評価をしないインスタンス
-  std::vector<std::vector<short>> is_exit(n_procs,std::vector<short>(n_instances_each_proc));
+  struct WorkerSlot {
+    int proc;
+    int instance_id;
+    bool is_exit = false;
+    std::array<float, 3> receiver = {0.0f, 0.0f, 0.0f};
+    Deck evaluated_deck;
+  };
 
-  std::vector<std::vector<MPI_Request>> requests(n_procs,std::vector<MPI_Request>(n_instances_each_proc));
-  std::vector<std::vector<Deck>> evaluated_deck(n_procs,std::vector<Deck>(n_instances_each_proc));
-  while(true){
-    bool is_running_overall = false;
-    for(int i=0;i<n_procs;i++){
-      for(int j=0;j<n_instances_each_proc;j++){
-        if(!is_available_instance[i][j] || is_exit[i][j]) continue;
-        is_running_overall = true;
-        //インスタンスで評価中
-        if(is_running[i][j]){
-          int is_done;
-          MPI_Test(&requests[i][j],&is_done,MPI_STATUS_IGNORE);
-          //結果が出たら、受け取る
-          if(is_done){
-            const std::vector<float> &receiver = receivers[i][j];//feature1,feature2,fitness
-            Feature1 feature1 = receiver[0];
-            Feature2 feature2 = receiver[1];
-            Fitness fitness = receiver[2];
-            std::cerr << "Recv:" << i << " " << j << ":";
-            for(int card_id:evaluated_deck[i][j].get_deck()) std::cerr << card_id << " ";
-            std::cerr << ":" << feature1 << " " << feature2 << " " << fitness << std::endl;
-
-            //map_elitesの方で処理
-            map_elites.process_evaluated_individual(evaluated_deck[i][j],feature1,feature2,fitness);
-
-            //finish_step_countに加算し、is_runningをfalseにする
-            finish_step_count++;
-            if(finish_step_count % write_interval == 0) map_elites.write_elites(file_name,overwrite);
-            is_running[i][j] = false;
-          }
-        }
-        if(!is_running[i][j]){
-          //評価がしていないインスタンスに、評価するデッキを送り込む
-          if(run_or_finish_step_count < step_count){
-            evaluated_deck[i][j] = map_elites.generate_new_individual();
-
-            //デッキを送信
-            std::vector<int> card_id_in_deck = evaluated_deck[i][j].get_deck();
-            MPI_Send(&card_id_in_deck[0],Deck::N_CARD_IN_DECK,MPI_INT,i,j,MPI_COMM_WORLD);
-            // std::cerr << "Send:" << i << " " << j << ":";
-            // for(int card_id:card_id_in_deck) std::cerr << card_id << " ";
-            // std::cerr << std::endl;
-
-            //run_or_finish_step_countに加算し、is_runningをtrueにする
-            run_or_finish_step_count++;
-            is_running[i][j] = true;
-          }
-          //既に終える必要があるなら、インスタンスに終了命令を出す
-          else{
-            std::vector<int> finisher(Deck::N_CARD_IN_DECK,FINISHER_VALUE);
-            MPI_Send(&finisher[0],Deck::N_CARD_IN_DECK,MPI_INT,i,j,MPI_COMM_WORLD);
-
-            //is_exitをtrueにする
-            is_exit[i][j] = true;
-          }
-          //結果が返ってきたときのためにIRecvを構える
-          //デッキを送ったときはfeature2つとfitness,finisherのときは全部-333が返ってくる
-          MPI_Irecv(&receivers[i][j][0],3,MPI_FLOAT,i,10000+(i*n_instances_each_proc+j),MPI_COMM_WORLD,&requests[i][j]);
-        }
-      }
-    }
-    if(!is_running_overall) break;
-  }
-  //最後にインスタンスから終了報告が来たことの確認をする
+  std::vector<WorkerSlot> workers;
   for(int i=0;i<n_procs;i++){
     for(int j=0;j<n_instances_each_proc;j++){
-      if(!is_available_instance[i][j]) continue;
-      MPI_Wait(&requests[i][j],MPI_STATUS_IGNORE);
-      assert(is_exit[i][j]);
-      assert(std::count(receivers[i][j].begin(),receivers[i][j].end(),FINISHER_VALUE) == 3);
+      if(is_available_instance[i][j]){
+        workers.push_back({i, j, false, {0.0f, 0.0f, 0.0f}, Deck()});
+      }
     }
+  }
+  assert(!workers.empty());
+
+  int run_or_finish_step_count = 0;//評価中か評価が終わっている個体生成数
+  int finish_step_count = 0;//評価が終わっている個体生成数
+  std::vector<MPI_Request> requests(workers.size(), MPI_REQUEST_NULL);
+
+  auto dispatch = [&](size_t worker_idx) {
+    WorkerSlot &w = workers[worker_idx];
+    // 先に結果受信用の非同期 Irecv を貼ってから送信する（タグは送信元ランクと組で一意な instance_id ベース）
+    MPI_Irecv(w.receiver.data(), 3, MPI_FLOAT, w.proc, RESULT_TAG_OFFSET + w.instance_id, MPI_COMM_WORLD, &requests[worker_idx]);
+
+    if(run_or_finish_step_count < step_count){
+      w.evaluated_deck = map_elites.generate_new_individual();
+      std::vector<int> card_id_in_deck = w.evaluated_deck.get_deck();
+      MPI_Send(card_id_in_deck.data(), Deck::N_CARD_IN_DECK, MPI_INT, w.proc, w.instance_id, MPI_COMM_WORLD);
+      run_or_finish_step_count++;
+    }
+    else{
+      std::vector<int> finisher(Deck::N_CARD_IN_DECK, FINISHER_CARD_ID);
+      MPI_Send(finisher.data(), Deck::N_CARD_IN_DECK, MPI_INT, w.proc, w.instance_id, MPI_COMM_WORLD);
+      w.is_exit = true;
+    }
+  };
+
+  // 全利用可能ワーカーへ初回タスク（または step_count==0 なら終了命令）を送信
+  for(size_t k=0;k<workers.size();k++){
+    dispatch(k);
+  }
+
+  // MPI_Waitany によるイベント駆動ループ（CPUビジーウェイトとMPI内部ロック飢餓を回避）
+  while(true){
+    int completed_idx = MPI_UNDEFINED;
+    MPI_Waitany(static_cast<int>(requests.size()), requests.data(), &completed_idx, MPI_STATUS_IGNORE);
+    if(completed_idx == MPI_UNDEFINED) break;
+
+    WorkerSlot &w = workers[completed_idx];
+    if(w.is_exit){
+      // ワーカーからの終了確認報告を検証
+      assert(w.receiver[0] == FINISHER_VALUE && w.receiver[1] == FINISHER_VALUE && w.receiver[2] == FINISHER_VALUE);
+      continue;
+    }
+
+    const Feature1 feature1 = w.receiver[0];
+    const Feature2 feature2 = w.receiver[1];
+    const Fitness fitness = w.receiver[2];
+    std::cerr << "Recv:" << w.proc << " " << w.instance_id << ":";
+    for(int card_id:w.evaluated_deck.get_deck()) std::cerr << card_id << " ";
+    std::cerr << ":" << feature1 << " " << feature2 << " " << fitness << std::endl;
+
+    // map_elitesの方でアーカイブを更新
+    map_elites.process_evaluated_individual(w.evaluated_deck, feature1, feature2, fitness);
+
+    finish_step_count++;
+    if(write_interval > 0 && finish_step_count % write_interval == 0){
+      map_elites.write_elites(file_name, overwrite);
+    }
+
+    // 次の評価個体または終了命令を送信
+    dispatch(static_cast<size_t>(completed_idx));
   }
 }
 
@@ -149,25 +150,28 @@ class MAP_Elites_Instance{
 
 template<class Individual,class Feature1,class Feature2,class Fitness>
 void MAP_Elites_Instance<Individual,Feature1,Feature2,Fitness>::steps(){
+  using Parallel = MAP_Elites_Parallel<Individual,Feature1,Feature2,Fitness>;
+  const int result_tag = Parallel::RESULT_TAG_OFFSET + instance_id;
+
   while(true){
     std::vector<int> card_id_in_deck(Deck::N_CARD_IN_DECK);
-    MPI_Recv(&card_id_in_deck[0],Deck::N_CARD_IN_DECK,MPI_INT,master_rank,instance_id,MPI_COMM_WORLD,MPI_STATUS_IGNORE);
+    MPI_Recv(card_id_in_deck.data(), Deck::N_CARD_IN_DECK, MPI_INT, master_rank, instance_id, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
     
-    std::vector<float> sender(3);
+    std::array<float, 3> sender = {0.0f, 0.0f, 0.0f};
     
-    //終了命令が来たら、終了報告をして抜ける
-    if(card_id_in_deck[0] == MAP_Elites_Parallel<Individual,Feature1,Feature2,Fitness>::FINISHER_VALUE){
-      std::fill(sender.begin(),sender.end(),MAP_Elites_Parallel<Individual,Feature1,Feature2,Fitness>::FINISHER_VALUE);
-      MPI_Send(&sender[0],3,MPI_FLOAT,master_rank,10000+(rank*n_instances_each_proc+instance_id),MPI_COMM_WORLD);
+    // 終了命令が来たら、終了報告を返してループを抜ける
+    if(card_id_in_deck[0] == Parallel::FINISHER_CARD_ID){
+      sender.fill(Parallel::FINISHER_VALUE);
+      MPI_Send(sender.data(), 3, MPI_FLOAT, master_rank, result_tag, MPI_COMM_WORLD);
       break;
     }
-    //そうでない場合、featureとfitnessを評価する
+    // そうでない場合、featureとfitnessを評価して返送
     else{
       auto [feature1,feature2,fitness] = get_features_and_fitness(Deck(card_id_in_deck));
       sender[0] = feature1;
       sender[1] = feature2;
       sender[2] = fitness;
-      MPI_Send(&sender[0],3,MPI_FLOAT,master_rank,10000+(rank*n_instances_each_proc+instance_id),MPI_COMM_WORLD);
+      MPI_Send(sender.data(), 3, MPI_FLOAT, master_rank, result_tag, MPI_COMM_WORLD);
     }
   }
 }

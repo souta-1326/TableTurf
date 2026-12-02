@@ -17,6 +17,7 @@ log/
 result_graph/
 
 # ビルド済みバイナリ
+test2
 test3
 test3_2
 test6

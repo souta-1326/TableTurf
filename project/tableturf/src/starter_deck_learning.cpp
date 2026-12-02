@@ -18,6 +18,16 @@
 #include "deck_database.hpp"
 
 /**
+ * @brief マルチGPUランナースレッド間で共有される同期状態
+ */
+struct SharedRunState {
+  std::mutex output_mutex;          ///< 標準出力・ログ出力用排他制御
+  std::mutex selfplay_count_mutex;  ///< 自己対戦ゲーム数カウンタ用排他制御
+  int num_games_in_selfplay_run = 0;  ///< 予約済み（実行中または完了）のゲーム数
+  int num_games_in_selfplay_done = 0; ///< 完了済みのゲーム数
+};
+
+/**
  * @brief 各GPU/スレッドでモデル評価（testplay）および自己対戦（selfplay）を実行するメイン処理
  */
 template<class stage> void run(
@@ -29,21 +39,22 @@ int PV_ISMCTS_num_simulations,int simple_ISMCTS_num_simulations,
 float diff_bonus,
 float dirichlet_alpha,float eps,
 char* model_path,Buffer<stage> &buffer,std::ofstream &log_out,
+SharedRunState &shared,
 c10::Device device,c10::ScalarType dtype){
   Timer timer(device,gpu_id);
-  static std::mutex o_mutex;//出力用排他制御
   int max_batch_size = num_games_in_parallel*4;//P1とP2、それぞれDUCT
   torch::jit::Module model = 
   (USE_TENSORRT ? 
   load_TensorRT_model<stage>(model_path,gpu_id,device,dtype,max_batch_size,max_batch_size):
   load_model(model_path,gpu_id,device,dtype)
   );
-  o_mutex.lock();
-  std::cout << gpu_id << ":model loaded" << std::endl;
-  log_out << gpu_id << ":compilation time: " << timer.get_time() << std::endl;
-  o_mutex.unlock();
+  {
+    std::lock_guard<std::mutex> lock(shared.output_mutex);
+    std::cout << gpu_id << ":model loaded" << std::endl;
+    log_out << gpu_id << ":compilation time: " << timer.get_time() << std::endl;
+  }
   //testplay(1つのgpuだけに任せる)
-  if(gpu_id == 0){
+  if(gpu_id == 0 && num_games_in_testplay > 0){
     int num_testplay_func = num_games_in_testplay/num_games_in_parallel;
     assert(num_games_in_testplay%num_games_in_parallel == 0);
     float sum_win_rate = 0;
@@ -51,36 +62,35 @@ c10::Device device,c10::ScalarType dtype){
       sum_win_rate += testplay<stage>(num_games_in_parallel,num_threads_each_gpu,model,device,dtype,PV_ISMCTS_num_simulations,simple_ISMCTS_num_simulations,diff_bonus,std::vector<Deck>(num_games_in_parallel,starter_deck),std::vector<Deck>(num_games_in_parallel,starter_deck));
     }
     float win_rate = sum_win_rate/num_testplay_func;
-    o_mutex.lock();
-    log_out << "Testplay: " << win_rate << std::endl;
-    log_out << gpu_id << ":testplay time: " << timer.get_time() << std::endl;
-    o_mutex.unlock();
-  }
-  //selfplay
-  static int num_games_in_selfplay_run = 0;//走っているor終わっている
-  static int num_games_in_selfplay_done = 0;//終わっている
-  static std::mutex selfplay_count_mutex;
-  selfplay_count_mutex.lock();
-  num_games_in_selfplay_run += num_games_in_parallel;
-  selfplay_count_mutex.unlock();
-  if(num_games_in_selfplay){
-    while(true){
-      selfplay<stage>(num_games_in_parallel,num_threads_each_gpu,model,device,dtype,PV_ISMCTS_num_simulations,dirichlet_alpha,eps,diff_bonus,std::vector<Deck>(num_games_in_parallel,starter_deck),std::vector<Deck>(num_games_in_parallel,starter_deck),buffer);
-      bool break_loop = false;
-      selfplay_count_mutex.lock();
-      num_games_in_selfplay_done += num_games_in_parallel;
-      o_mutex.lock();
-      std::cerr << "Selfplay loop:" << num_games_in_selfplay_done << std::endl;
-      o_mutex.unlock();
-      if(num_games_in_selfplay_run >= num_games_in_selfplay) break_loop = true;
-      else num_games_in_selfplay_run += num_games_in_parallel;
-      selfplay_count_mutex.unlock();
-      if(break_loop) break;
+    {
+      std::lock_guard<std::mutex> lock(shared.output_mutex);
+      log_out << "Testplay: " << win_rate << std::endl;
+      log_out << gpu_id << ":testplay time: " << timer.get_time() << std::endl;
     }
   }
-  o_mutex.lock();
-  log_out << gpu_id << ":selfplay time: " << timer.get_time() << std::endl;
-  o_mutex.unlock();
+  //selfplay（ループ先頭で排他的にゲーム数を予約してから実行し、過剰実行競合を防止）
+  while(true){
+    {
+      std::lock_guard<std::mutex> lock(shared.selfplay_count_mutex);
+      if(shared.num_games_in_selfplay_run >= num_games_in_selfplay) break;
+      shared.num_games_in_selfplay_run += num_games_in_parallel;
+    }
+    selfplay<stage>(num_games_in_parallel,num_threads_each_gpu,model,device,dtype,PV_ISMCTS_num_simulations,dirichlet_alpha,eps,diff_bonus,std::vector<Deck>(num_games_in_parallel,starter_deck),std::vector<Deck>(num_games_in_parallel,starter_deck),buffer);
+    int done_snapshot = 0;
+    {
+      std::lock_guard<std::mutex> lock(shared.selfplay_count_mutex);
+      shared.num_games_in_selfplay_done += num_games_in_parallel;
+      done_snapshot = shared.num_games_in_selfplay_done;
+    }
+    {
+      std::lock_guard<std::mutex> lock(shared.output_mutex);
+      std::cerr << "Selfplay loop:" << done_snapshot << std::endl;
+    }
+  }
+  {
+    std::lock_guard<std::mutex> lock(shared.output_mutex);
+    log_out << gpu_id << ":selfplay time: " << timer.get_time() << std::endl;
+  }
 }
 //ここでselfplayを回す
 int main(int argc,char *argv[]){
@@ -103,10 +113,12 @@ int main(int argc,char *argv[]){
   char* log_path = argv[15];
 
   using stage = Main_Street;
-  int num_threads_each_gpu = num_cpus*2/num_gpus;
+  assert(num_gpus >= 1);
+  int num_threads_each_gpu = std::max(1, num_cpus*2/num_gpus);
   bool use_cuda = (strcmp(device_str,"cuda")==0);
   std::ofstream log_out(log_path,std::ios::app);//上書き
   Buffer<stage> buffer(buffer_size);//学習用データ
+  SharedRunState shared;
   // load model
   constexpr bool USE_TENSORRT = true;
   #if __has_include(<torch_tensorrt/torch_tensorrt.h>)
@@ -125,7 +137,7 @@ int main(int argc,char *argv[]){
     PV_ISMCTS_num_simulations,simple_ISMCTS_num_simulations,
     diff_bonus,
     dirichlet_alpha,eps,
-    model_path,std::ref(buffer),std::ref(log_out),
+    model_path,std::ref(buffer),std::ref(log_out),std::ref(shared),
     device,dtype);
   }
   for(auto &thread:runner_threads) thread.join();

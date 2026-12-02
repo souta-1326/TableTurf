@@ -9,12 +9,13 @@
  */
 #include <omp.h>
 #include <mpi.h>
-#include <iostream>
-#include <vector>
-#include <string>
-#include <tuple>
+#include <algorithm>
 #include <cassert>
-#include <unistd.h>
+#include <iostream>
+#include <string>
+#include <thread>
+#include <tuple>
+#include <vector>
 #include "card_database.hpp"
 #include "deck_database.hpp"
 #include "map_elites_parallel.hpp"
@@ -51,19 +52,19 @@ template<class stage> std::tuple<Feature1,Feature2,Fitness> get_features_and_fit
   for(const Deck &opponent_deck:test_deckset){
     for(int i=0;i<num_games_each_opponent_deck;i++) deck_P2s.emplace_back(opponent_deck);
   }
-  int num_threads = num_cpus_each_proc / n_instances_each_proc;
+  int num_threads = std::max(1, num_cpus_each_proc / n_instances_each_proc);
   float fitness = testplay2<stage>(num_games_each_evaluation,num_threads,ISMCTS_num_simulations,diff_bonus,deck_P1s,deck_P2s);
 
   return {feature1,feature2,fitness};
 }
-//argv - num_cpus_each_proc n_instances_each_proc N G min_size max_size remap_frequency 
+//argv - num_cpus_each_proc n_instances_each_proc N G min_size max_size remap_frequency write_interval num_games_each_evaluation ISMCTS_num_simulations elites_file_name
 int main(int argc,char* argv[]){
   //MPI初期化
   int mpi_thread_limit;
   MPI_Init_thread(&argc,&argv,MPI_THREAD_MULTIPLE,&mpi_thread_limit);
-  assert(MPI_THREAD_MULTIPLE == mpi_thread_limit);
   MPI_Comm_size(MPI_COMM_WORLD,&n_procs);
   MPI_Comm_rank(MPI_COMM_WORLD,&rank);
+  assert(argc >= 12);
   num_cpus_each_proc = atoi(argv[1]);
   n_instances_each_proc = atoi(argv[2]);
   N = atoi(argv[3]);
@@ -76,13 +77,17 @@ int main(int argc,char* argv[]){
   ISMCTS_num_simulations = atoi(argv[10]);
   elites_file_name = argv[11];
 
+  assert(n_instances_each_proc >= 1);
+  // 複数インスタンス並列時は MPI_THREAD_MULTIPLE、1インスタンス時は MPI_THREAD_FUNNELED 以上が必要
+  const int required_mpi_thread = (n_instances_each_proc > 1 ? MPI_THREAD_MULTIPLE : MPI_THREAD_FUNNELED);
+  assert(mpi_thread_limit >= required_mpi_thread);
+  assert(!(n_procs == 1 && n_instances_each_proc == 1)); // マスター以外に最低1ワーカーが必要
+
   Initializer initializer;
-  omp_set_nested(1);
   std::vector<std::vector<short>> is_available_instance(n_procs,std::vector<short>(n_instances_each_proc,true));
   is_available_instance[0][0] = false;
-  #pragma omp parallel num_threads(n_instances_each_proc)
-  {
-    int instance_id = omp_get_thread_num();
+
+  auto run_instance = [&](int instance_id){
     if(rank == 0 && instance_id == 0){
       MAP_Elites_Parallel<Deck,float,float,float> map_elites_p
       (n_procs,n_instances_each_proc,is_available_instance,N,G,min_size,max_size,remap_frequency,get_random_individual,mutate,get_features_and_fitness<stage>);
@@ -92,7 +97,17 @@ int main(int argc,char* argv[]){
       MAP_Elites_Instance<Deck,float,float,float> map_elites_i(n_instances_each_proc,0,rank,instance_id,get_features_and_fitness<stage>);
       map_elites_i.steps();
     }
+  };
+
+  // 非推奨の omp_set_nested(1) を避け、std::thread で厳密に n_instances_each_proc インスタンスを起動してMPIデッドロックを防止
+  std::vector<std::thread> instance_threads;
+  instance_threads.reserve(n_instances_each_proc - 1);
+  for(int instance_id = 1; instance_id < n_instances_each_proc; instance_id++){
+    instance_threads.emplace_back(run_instance, instance_id);
   }
+  run_instance(0);
+  for(auto &t : instance_threads) t.join();
+
   MPI_Finalize();
 }
 //local:mpirun -np 1 build/test_map_elites 8 2 10000 100 100 2500 80 10000 data/elites.txt

@@ -15,6 +15,7 @@ starter_deck_learning.py: ナワバトラー深層強化学習（AlphaZero型自
 import torch
 from torch import nn,optim
 import torch.nn.functional as F
+import os
 import time
 import subprocess
 import sys
@@ -130,59 +131,72 @@ def train_cuda(load_model_path:str,save_model_path:str,gpu_id:int,learning_rate:
   # update current model
   save_model(model,save_model_path)
 
+def atomic_pickle_dump(obj, path:str):
+  """一時ファイルへ書き込み後に置換することで、中断時のファイル破損を防止する"""
+  tmp_path = f"{path}.tmp.{os.getpid()}"
+  with open(tmp_path, "wb") as file:
+    pickle.dump(obj, file)
+    file.flush()
+    os.fsync(file.fileno())
+  os.replace(tmp_path, path)
+
 # DistributedDataParallel
 def train_DDP(rank,load_model_path:str,save_model_path:str,learning_rate):
   # create default process group
   dist.init_process_group("nccl",rank=rank,world_size=num_gpus)
-  # load model
-  model = load_model(load_model_path).to(rank)
-  # construct DDP model
-  model_DDP = DDP(model,device_ids=[rank])
-  # define loss function and optimizer
-  loss_fn_policy_action = nn.KLDivLoss(reduction='batchmean')
-  loss_fn_policy_redraw = nn.KLDivLoss(reduction='batchmean')
-  loss_fn_value = nn.MSELoss()
-  optimizer = optim.SGD(model_DDP.parameters(),lr=learning_rate,weight_decay=1e-4)
-  # create dataloader
-  with open(dataset_path,"rb") as file:
-    train_data = pickle.load(file)
-  sampler = DistributedSampler(dataset=train_data,num_replicas=num_gpus,rank=rank,shuffle=True)
-  dataloader = DataLoader(train_data,batch_size=learning_batch_size,sampler=sampler,num_workers=1,pin_memory=True)
+  try:
+    torch.cuda.set_device(rank)
+    # 対象ランクのGPUへ直接ロード（全rankがGPU0へ同時ロードする競合・メモリ圧迫を防止）
+    model = load_model(load_model_path, map_device=f"cuda:{rank}")
+    # construct DDP model
+    model_DDP = DDP(model,device_ids=[rank])
+    # define loss function and optimizer
+    loss_fn_policy_action = nn.KLDivLoss(reduction='batchmean')
+    loss_fn_policy_redraw = nn.KLDivLoss(reduction='batchmean')
+    loss_fn_value = nn.MSELoss()
+    optimizer = optim.SGD(model_DDP.parameters(),lr=learning_rate,weight_decay=1e-4)
+    # create dataloader
+    with open(dataset_path,"rb") as file:
+      train_data = pickle.load(file)
+    sampler = DistributedSampler(dataset=train_data,num_replicas=num_gpus,rank=rank,shuffle=True)
+    dataloader = DataLoader(train_data,batch_size=learning_batch_size,sampler=sampler,num_workers=1,pin_memory=True)
 
-  scaler = torch.cuda.amp.GradScaler()
-  for epoch_id in range(n_epochs):
-    sampler.set_epoch(epoch_id)
-    with tqdm(enumerate(dataloader),total=len(dataloader),disable=(rank!=0)) as pbar_loss:
-      for i,(data,label_policy_action,label_policy_redraw,label_value) in pbar_loss:
-        data = data.to(rank)
-        label_policy_action = label_policy_action.to(rank)
-        label_policy_redraw = label_policy_redraw.to(rank)
-        label_value = label_value.to(rank)
-        # initialize grad
-        optimizer.zero_grad()
-        with torch.autocast(device_type=device):
-          # forward
-          output_policy_action,output_policy_redraw,output_value = model_DDP(data)
-          # compute loss
-          loss_policy_action = loss_fn_policy_action(F.log_softmax(output_policy_action,dim=1),label_policy_action)
-          loss_policy_redraw = loss_fn_policy_redraw(F.log_softmax(output_policy_redraw,dim=1),label_policy_redraw)
-          loss_value = loss_fn_value(output_value,label_value)
-        # backward
-        scaler.scale(loss_policy_action+loss_policy_redraw+loss_value).backward()
-        # update parameters
-        scaler.step(optimizer)
-        # update the scaler
-        scaler.update()
-        if rank==0 and i==0:
-          print(f"loss_policy_action:{loss_policy_action:.6f}")
-          print(f"loss_policy_redraw:{loss_policy_redraw:.6f}")
-          print(f"loss_value:{loss_value:.3f}")
-  
-  dist.barrier()
-  # update current model
-  if rank == 0:
-    # model_DDP.moduleとしないとバグるらしい
-    save_model(model_DDP.module,save_model_path)
+    scaler = torch.cuda.amp.GradScaler()
+    for epoch_id in range(n_epochs):
+      sampler.set_epoch(epoch_id)
+      with tqdm(enumerate(dataloader),total=len(dataloader),disable=(rank!=0)) as pbar_loss:
+        for i,(data,label_policy_action,label_policy_redraw,label_value) in pbar_loss:
+          data = data.to(rank)
+          label_policy_action = label_policy_action.to(rank)
+          label_policy_redraw = label_policy_redraw.to(rank)
+          label_value = label_value.to(rank)
+          # initialize grad
+          optimizer.zero_grad()
+          with torch.autocast(device_type=device):
+            # forward
+            output_policy_action,output_policy_redraw,output_value = model_DDP(data)
+            # compute loss
+            loss_policy_action = loss_fn_policy_action(F.log_softmax(output_policy_action,dim=1),label_policy_action)
+            loss_policy_redraw = loss_fn_policy_redraw(F.log_softmax(output_policy_redraw,dim=1),label_policy_redraw)
+            loss_value = loss_fn_value(output_value,label_value)
+          # backward
+          scaler.scale(loss_policy_action+loss_policy_redraw+loss_value).backward()
+          # update parameters
+          scaler.step(optimizer)
+          # update the scaler
+          scaler.update()
+          if rank==0 and i==0:
+            print(f"loss_policy_action:{loss_policy_action:.6f}")
+            print(f"loss_policy_redraw:{loss_policy_redraw:.6f}")
+            print(f"loss_value:{loss_value:.3f}")
+    
+    dist.barrier()
+    # update current model
+    if rank == 0:
+      # model_DDP.moduleとしないとバグるらしい
+      save_model(model_DDP.module,save_model_path)
+  finally:
+    dist.destroy_process_group()
 
 def main(current_model_path:str):
   create_new_files(current_model_path)
@@ -210,10 +224,9 @@ def main(current_model_path:str):
     assert proc.returncode == 0
     print("selfplay done")
 
-    # train_dataに selfplay で得られたデータを追加
+    # train_dataに selfplay で得られたデータを追加（アトミック保存）
     train_data.add(data_path,buffer_size)
-    with open(dataset_path,"wb") as file:
-      pickle.dump(train_data,file)
+    atomic_pickle_dump(train_data,dataset_path)
 
     # GPUで学習
     print("dataset size:",len(train_data))
@@ -239,8 +252,7 @@ def main(current_model_path:str):
 
       current_model_path = save_model_path
       step_count += n_epochs*math.ceil(len(train_data)/learning_batch_size)
-      with open(step_count_path,"wb") as file:
-        pickle.dump(step_count,file)
+      atomic_pickle_dump(step_count,step_count_path)
       with open(log_path,"a") as log_f:
         print(f"learn time: {end_learn_time-start_learn_time:.3f}",file=log_f)
 

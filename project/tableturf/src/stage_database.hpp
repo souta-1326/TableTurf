@@ -1,6 +1,7 @@
 #pragma once
 #include "stage.hpp"
 #include <iostream>
+#include <mutex>
 
 /**
  * @file stage_database.hpp
@@ -211,17 +212,21 @@ constexpr bool Box_Seats_exists_square[10][10] = {
  * 
  * 各実行ファイル（main関数）の冒頭で `Initializer initializer;` を1度インスタンス化することで、
  * 定義された各ステージの `initialize()` が実行され、静的ビットマスクテーブルが構築されます。
+ * std::call_once により、複数回・並列スレッドから呼ばれても厳密に1回だけ安全に初期化されます。
  * 引数: (有効マス二次元配列, P1の初期SPマス行, P1の初期SPマス列, P2の初期SPマス行, P2の初期SPマス列)
  */
 struct Initializer {
-  constexpr Initializer() {
-    Main_Street::initialize(Main_Street_exists_square, 22, 4, 3, 4);
-    Thunder_Point::initialize(Thunder_Point_exists_square, 18, 3, 3, 12);
-    X_Marks_the_Garden::initialize(X_Marks_the_Garden_exists_square, 19, 9, 3, 9);
-    Square_Squared::initialize(Square_Squared_exists_square, 11, 3, 3, 11);
-    Lakefront_Property::initialize(Lakefront_Property_exists_square, 12, 3, 3, 12);
-    Double_Gemini::initialize(Double_Gemini_exists_square, 23, 9, 5, 9);
-    River_Drift::initialize(River_Drift_exists_square, 21, 3, 3, 13);
-    Box_Seats::initialize(Box_Seats_exists_square, 7, 2, 2, 7);
+  Initializer() {
+    static std::once_flag init_flag;
+    std::call_once(init_flag, []() {
+      Main_Street::initialize(Main_Street_exists_square, 22, 4, 3, 4);
+      Thunder_Point::initialize(Thunder_Point_exists_square, 18, 3, 3, 12);
+      X_Marks_the_Garden::initialize(X_Marks_the_Garden_exists_square, 19, 9, 3, 9);
+      Square_Squared::initialize(Square_Squared_exists_square, 11, 3, 3, 11);
+      Lakefront_Property::initialize(Lakefront_Property_exists_square, 12, 3, 3, 12);
+      Double_Gemini::initialize(Double_Gemini_exists_square, 23, 9, 5, 9);
+      River_Drift::initialize(River_Drift_exists_square, 21, 3, 3, 13);
+      Box_Seats::initialize(Box_Seats_exists_square, 7, 2, 2, 7);
+    });
   }
 };

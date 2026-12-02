@@ -1,10 +1,11 @@
 #pragma once
-#include <mutex>
+#include <cassert>
 #include <random>
 #include "choice.hpp"
 #include "card.hpp"
 #include "board.hpp"
 #include "deck.hpp"
+#include "xorshift64.hpp"
 
 /**
  * @file common.hpp
@@ -165,22 +166,32 @@ template<class T> std::vector<T> incorporate(const std::vector<T> &x, const std:
 
 /**
  * @brief 各行動の確率分布（policy）に従ってルーレット選択で行動をサンプリングする
+ *
+ * thread_local な乱数エンジンを使用することでロックフリーかつスレッドセーフに動作します。
  */
 template<class stage> Choice<stage> propotional_choice(const std::vector<std::pair<Choice<stage>, float>> &policy_action) {
-  static std::uniform_real_distribution<float> rnd(0.0, 1.0);
-  static std::random_device seed_gen;
-  static std::default_random_engine engine(seed_gen());
-  static std::mutex engine_mutex;
-  while (true) {
-    engine_mutex.lock();
-    float rand = rnd(engine);
-    engine_mutex.unlock();
-    for (const auto &[choice, policy] : policy_action) {
-      rand -= policy;
-      if (rand <= 0) return choice;
-    }
-    // 浮動小数点丸め誤差等でループを抜けた場合は再抽選
+  assert(!policy_action.empty());
+  float sum_policy = 0.0f;
+  for (const auto &[choice, policy] : policy_action) {
+    if (policy > 0.0f) sum_policy += policy;
   }
+  if (sum_policy <= 0.0f) {
+    return policy_action[xorshift64() % policy_action.size()].first;
+  }
+
+  thread_local std::mt19937_64 engine(detail::make_thread_seed());
+  std::uniform_real_distribution<float> rnd(0.0f, sum_policy);
+  float r = rnd(engine);
+  for (const auto &[choice, policy] : policy_action) {
+    if (policy <= 0.0f) continue;
+    r -= policy;
+    if (r <= 0.0f) return choice;
+  }
+  // 浮動小数点の丸め誤差で末尾まで到達した場合は最後の正の確率要素を返す
+  for (auto it = policy_action.rbegin(); it != policy_action.rend(); ++it) {
+    if (it->second > 0.0f) return it->first;
+  }
+  return policy_action.back().first;
 }
 
 /**

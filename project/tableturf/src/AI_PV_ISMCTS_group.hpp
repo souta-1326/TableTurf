@@ -29,6 +29,7 @@
 template<class stage> class AI_PV_ISMCTS_Group : public Agent_Group<stage>{
   int group_size;
   int num_simulations;
+  int num_threads;
   std::vector<AI_PV_ISMCTS<stage>> searchers;
   std::vector<std::tuple<int,int,int,Board<stage>,Board<stage>,Deck,Deck>> leaf_states;
   std::vector<float> value_P1s;
@@ -53,7 +54,8 @@ public:
   int num_simulations,float diff_bonus,
   bool add_dirichlet_noise,float alpha,float eps,
   bool logging=false,
-  float c_base=19652,float c_init=1.25);
+  float c_base=19652,float c_init=1.25,
+  int num_threads=0);
 
   constexpr int get_group_size() const override {return group_size;}
   std::vector<bool> redraws(const std::vector<Deck> &deck_P1s) override;
@@ -72,8 +74,10 @@ const torch::jit::Module &model,c10::Device device,c10::ScalarType dtype,
 int num_simulations,float diff_bonus,
 bool add_dirichlet_noise,float alpha,float eps,
 bool logging,
-float c_base,float c_init):
+float c_base,float c_init,
+int num_threads):
 group_size(group_size),num_simulations(num_simulations),
+num_threads(num_threads > 0 ? num_threads : std::max(1, omp_get_max_threads())),
 searchers(group_size,AI_PV_ISMCTS<stage>(std::nullopt,device,dtype,num_simulations,diff_bonus,add_dirichlet_noise,alpha,eps,c_base,c_init,logging)),
 leaf_states(group_size),
 value_P1s(group_size),
@@ -81,7 +85,7 @@ model(model),device(device),dtype(dtype),
 logging(logging){}
 
 template<class stage> void AI_PV_ISMCTS_Group<stage>::selection(){
-  #pragma omp parallel for
+  #pragma omp parallel for num_threads(num_threads)
   for(int i=0;i<group_size;i++){
     leaf_states[i] = searchers[i].selection();
   }
@@ -89,8 +93,9 @@ template<class stage> void AI_PV_ISMCTS_Group<stage>::selection(){
 
 template<class stage> void AI_PV_ISMCTS_Group<stage>::evaluation(){
   //入力を作成
-  std::vector<float> batch_state_array(group_size*2*INPUT_C*stage::h*stage::w);
-  #pragma omp parallel for
+  constexpr size_t single_state_size = static_cast<size_t>(INPUT_C) * stage::h * stage::w;
+  std::vector<float> batch_state_array(static_cast<size_t>(group_size) * 2 * single_state_size);
+  #pragma omp parallel for num_threads(num_threads)
   for(int i=0;i<group_size;i++){
     const auto &[leaf_pos,leaf_index_P1,leaf_index_P2,leaf_board_P1,leaf_board_P2,leaf_deck_P1,leaf_deck_P2] = leaf_states[i];
     //盤面が終了していたら、networkは用いない
@@ -99,10 +104,12 @@ template<class stage> void AI_PV_ISMCTS_Group<stage>::evaluation(){
     int expanded_pos = searchers[i].get_tree_size();
     bool is_redraw_phase = searchers[i].is_redraw_node(expanded_pos);
     std::vector<float> state_array_P1 = construct_image_vector(leaf_board_P1,leaf_deck_P1,leaf_deck_P2,is_redraw_phase);
-    std::copy(state_array_P1.begin(),state_array_P1.end(),batch_state_array.begin()+i*(2*INPUT_C*stage::h*stage::w));
+    const size_t base_offset = static_cast<size_t>(i) * 2 * single_state_size;
+    std::copy(state_array_P1.begin(),state_array_P1.end(),batch_state_array.begin()+base_offset);
     std::vector<float> state_array_P2 = construct_image_vector(leaf_board_P2,leaf_deck_P2,leaf_deck_P1,is_redraw_phase);
-    std::copy(state_array_P2.begin(),state_array_P2.end(),batch_state_array.begin()+i*(2*INPUT_C*stage::h*stage::w)+(INPUT_C*stage::h*stage::w));
+    std::copy(state_array_P2.begin(),state_array_P2.end(),batch_state_array.begin()+base_offset+single_state_size);
   }
+  torch::NoGradGuard no_grad;
   torch::Tensor state_tensor = torch::tensor(torch::ArrayRef<float>(batch_state_array)).reshape({group_size*2,INPUT_C,stage::h,stage::w}).to(device,dtype);
 
 
@@ -120,7 +127,7 @@ template<class stage> void AI_PV_ISMCTS_Group<stage>::simulate(){
   selection();
 
   evaluation();
-  #pragma omp parallel for
+  #pragma omp parallel for num_threads(num_threads)
   for(int i=0;i<group_size;i++){
     const auto &[leaf_pos,leaf_index_P1,leaf_index_P2,leaf_board_P1,leaf_board_P2,leaf_deck_P1,leaf_deck_P2] = leaf_states[i];
 

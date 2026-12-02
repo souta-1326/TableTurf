@@ -15,14 +15,14 @@
  * MAP-Elitesのデッキ評価関数や、deck_exam等から呼び出されます。
  * 
  * @tparam stage 対戦ステージ型
- * @param num_games 総試合数 (num_threadsの倍数である必要あり)
- * @param num_threads OpenMP並列スレッド数
+ * @param num_games 総試合数
+ * @param num_threads OpenMP並列スレッド数（1以上）
  * @param simple_ISMCTS_num_simulations 各プレイヤーのMCTSシミュレーション回数
  * @param diff_bonus 探索中のマス差ボーナス係数
  * @param deck_P1s P1側デッキリスト
  * @param deck_P2s P2側デッキリスト
  * @param result_diff_bonus 最終勝敗判定に用いるボーナス係数 (-1の場合はdiff_bonusと同じ値を使用)
- * @param logging デバッグログ出力有無
+ * @param logging デバッグログ出力有無（並列競合防止のため game == 0 のみ出力）
  * @return float P1側の平均勝率 (-1.0〜+1.0)
  */
 template<class stage> float testplay2(
@@ -31,17 +31,18 @@ template<class stage> float testplay2(
  std::vector<Deck> deck_P1s,std::vector<Deck> deck_P2s,
  float result_diff_bonus = -1,bool logging = false
  ){
-  assert(deck_P1s.size() == num_games && deck_P2s.size() == num_games);
-  assert(num_games % num_threads == 0);
+  assert(deck_P1s.size() == static_cast<size_t>(num_games) && deck_P2s.size() == static_cast<size_t>(num_games));
+  assert(num_threads >= 1);
   if(result_diff_bonus == -1) result_diff_bonus = diff_bonus;
-  float win_count = 0;
-  #pragma omp parallel num_threads(num_threads)
-  for(int loop=0;loop<num_games/num_threads;loop++){
-    AI_ISMCTS<stage> agent_P1(simple_ISMCTS_num_simulations,diff_bonus,get_action_greedy<stage>,logging);
-    AI_ISMCTS<stage> agent_P2(simple_ISMCTS_num_simulations,diff_bonus,get_action_greedy<stage>,logging);
+  float win_count = 0.0f;
+  #pragma omp parallel for num_threads(num_threads) schedule(dynamic) reduction(+:win_count)
+  for(int game=0;game<num_games;game++){
+    const bool log_this_game = logging && (game == 0);
+    AI_ISMCTS<stage> agent_P1(simple_ISMCTS_num_simulations,diff_bonus,get_action_greedy<stage>,log_this_game);
+    AI_ISMCTS<stage> agent_P2(simple_ISMCTS_num_simulations,diff_bonus,get_action_greedy<stage>,log_this_game);
     Board<stage> board_P1,board_P2;
-    Deck deck_P1 = deck_P1s[loop*num_threads+omp_get_thread_num()];
-    Deck deck_P2 = deck_P2s[loop*num_threads+omp_get_thread_num()];
+    Deck deck_P1 = deck_P1s[game];
+    Deck deck_P2 = deck_P2s[game];
 
     //set_deck
     agent_P1.set_deck_P1(deck_P1);
@@ -56,14 +57,12 @@ template<class stage> float testplay2(
     deck_P2.reset();
 
     //redraw phase
-    //std::cerr << 0;
     if(agent_P1.redraw(deck_P1)) deck_P1.reset();
     if(agent_P2.redraw(deck_P2)) deck_P2.reset();
 
-    if(logging) print_board_log(board_P1,deck_P1,deck_P2);
+    if(log_this_game) print_board_log(board_P1,deck_P1,deck_P2);
     //action phase
     for(int current_turn = 1;current_turn <= Board<stage>::TURN_MAX;current_turn++){
-      //std::cerr << current_turn;
       Choice<stage> choice_P1 = agent_P1.get_action(board_P1,board_P2,deck_P1);
       Choice<stage> choice_P2 = agent_P2.get_action(board_P2,board_P1,deck_P2);
 
@@ -80,15 +79,11 @@ template<class stage> float testplay2(
       deck_P1.choose_card_by_card_id(choice_P1.card_id);
       deck_P2.choose_card_by_card_id(choice_P2.card_id);
       
-      if(logging) print_board_log(board_P1,deck_P1,deck_P2);
+      if(log_this_game) print_board_log(board_P1,deck_P1,deck_P2);
     }
 
-    //勝敗判定
-    float value_P1 = board_P1.get_final_value(result_diff_bonus);
-    #pragma omp critical
-    {
-      win_count += value_P1;
-    }
+    //勝敗判定（OpenMP reductionでスレッドセーフに集計）
+    win_count += board_P1.get_final_value(result_diff_bonus);
   }
   // for(int loop=0;loop<num_games/num_threads;loop++){
   //   std::vector<AI_ISMCTS<stage>> agent_P1s(num_threads,AI_ISMCTS<stage>(simple_ISMCTS_num_simulations,diff_bonus,get_action_greedy<stage>,logging));
