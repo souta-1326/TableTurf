@@ -8,13 +8,13 @@
  * 
  * 以下の代表的なステージが定義されています:
  * - Main_Street (まっすぐストリート): 26x9, 234マス
- * - Thunder_Point (サンダーポイント): 22x16, 240マス
+ * - Thunder_Point (かみなりステーション): 22x16, 240マス
  * - X_Marks_the_Garden (ばってんガーデン): 23x19, 245マス
- * - Square_Squared (スクエアスクエア): 15x15, 225マス
- * - Lakefront_Property (レイクサイドプロパティ): 16x16, 240マス
- * - Double_Gemini (ふたご山): 29x19, 321マス
- * - River_Drift (こがね川): 25x17, 245マス
- * - Box_Seats (ボックスシート): 10x10, 100マス
+ * - Square_Squared (ましかくスクエア): 15x15, 225マス
+ * - Lakefront_Property (ぽっかりレイク): 16x16, 240マス
+ * - Double_Gemini (ふたごアイランド): 29x19, 321マス
+ * - River_Drift (うねうねリバー): 25x17, 245マス
+ * - Box_Seats (こぢんまりスタジアム): 10x10, 100マス
  */
 using Main_Street = Stage<0, 26, 9, 234>;
 using Thunder_Point = Stage<1, 22, 16, 240>;
