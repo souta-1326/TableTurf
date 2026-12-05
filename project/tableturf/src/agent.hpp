@@ -24,6 +24,9 @@ public:
   /// 相手(P2)のデッキを設定
   virtual void set_deck_P2(const Deck &deck_P2) {}
 
+  /// 相手(P2)がそのターンに使用したカードIDを通知する
+  virtual void notify_opponent_card(int card_id) {}
+
   /**
    * @brief 現在の盤面と手札から着手手を決定する
    * @param board_P1 自分(P1)視点の盤面

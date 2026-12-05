@@ -75,9 +75,11 @@ template<class stage> float testplay2(
       board_P1.put_both_cards_without_validation(choice_P1,choice_P2.swap_player());
       board_P2.put_both_cards_without_validation(choice_P2,choice_P1.swap_player());
 
-      //デッキの処理
+      //デッキの処理および相手の使用カード通知
       deck_P1.choose_card_by_card_id(choice_P1.card_id);
       deck_P2.choose_card_by_card_id(choice_P2.card_id);
+      agent_P1.notify_opponent_card(choice_P2.card_id);
+      agent_P2.notify_opponent_card(choice_P1.card_id);
       
       if(log_this_game) print_board_log(board_P1,deck_P1,deck_P2);
     }

@@ -153,6 +153,7 @@ template<class stage> class AI_PV_ISMCTS : public Agent<stage>{
 
   void set_deck_P1(const Deck &deck_P1) override;
   void set_deck_P2(const Deck &deck_P2) override;
+  void notify_opponent_card(int card_id) override { deck_P2.mark_card_used(card_id); }
 };
 
 template<class stage> AI_PV_ISMCTS<stage>::AI_PV_ISMCTS
@@ -182,7 +183,8 @@ template<class stage> constexpr int AI_PV_ISMCTS<stage>::choice_to_valid_actions
 
 template<class stage> std::tuple<int,int,int,Board<stage>,Board<stage>,Deck,Deck> AI_PV_ISMCTS<stage>::selection(){
   Board<stage> simulated_board_P1 = root_board_P1,simulated_board_P2 = root_board_P2;
-  Deck simulated_deck_P1 = deck_P1,simulated_deck_P2 = Deck(deck_P2,root_board_P1.used_cards_P2);
+  Deck simulated_deck_P1 = deck_P1,simulated_deck_P2 = deck_P2;
+  simulated_deck_P2.shuffle_hand();
   assert(simulated_deck_P1.get_current_turn() == std::max(1,root_current_turn));
   assert(simulated_deck_P2.get_current_turn() == std::max(1,root_current_turn));
 
@@ -517,6 +519,7 @@ template<class stage> void AI_PV_ISMCTS<stage>::set_deck_P1(const Deck &deck_P1)
 }
 template<class stage> void AI_PV_ISMCTS<stage>::set_deck_P2(const Deck &deck_P2){
   this->deck_P2 = deck_P2;
+  this->deck_P2.reset();
   //valid_actions_P2を作成
   {
   valid_actions_P2.clear();

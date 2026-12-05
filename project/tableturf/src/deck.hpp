@@ -64,6 +64,19 @@ public:
    */
   void choose_card_by_card_id(int card_id, int next_card_id = -1);
 
+  /**
+   * @brief 手札が非公開の相手デッキに対し、使用済みとなったカードを記録する
+   *
+   * 未使用カード全体 [0, N_CARD_IN_DECK - (current_turn - 1)) から card_id を探して
+   * 配列末尾の使用済みゾーンへ移動し、current_turn を進めます。
+   */
+  void mark_card_used(int card_id);
+
+  /**
+   * @brief 未使用カード全体から手札4枚をランダムにシャッフルする（ISMCTS決定化用・O(1)）
+   */
+  void shuffle_hand();
+
   /// 現在のターン数を取得 (1〜12)
   constexpr int get_current_turn() const { return current_turn; }
 
@@ -83,7 +96,7 @@ public:
   int &operator[](int index) { return card_id_in_deck[index]; }
 };
 
-inline Deck::Deck(const std::vector<int> &deck) : card_id_in_deck(deck) {
+inline Deck::Deck(const std::vector<int> &deck) : card_id_in_deck(deck), current_turn(1) {
   assert(card_id_in_deck.size() == N_CARD_IN_DECK);
 }
 
@@ -154,4 +167,21 @@ inline void Deck::choose_card_by_card_id(int card_id, int next_card_id) {
   int index = std::find(card_id_in_deck.begin(), card_id_in_deck.begin() + N_CARD_IN_HAND, card_id) - card_id_in_deck.begin();
   assert(index < N_CARD_IN_HAND);
   choose_card_by_index(index, next_card_id);
+}
+
+inline void Deck::mark_card_used(int card_id) {
+  const int n_unused = N_CARD_IN_DECK - (current_turn - 1);
+  assert(n_unused > 0);
+  auto it = std::find(card_id_in_deck.begin(), card_id_in_deck.begin() + n_unused, card_id);
+  assert(it != card_id_in_deck.begin() + n_unused);
+  std::swap(*it, card_id_in_deck[n_unused - 1]);
+  current_turn++;
+}
+
+inline void Deck::shuffle_hand() {
+  const int n_unused = N_CARD_IN_DECK - (current_turn - 1);
+  assert(n_unused >= N_CARD_IN_HAND);
+  for (int i = 0; i < N_CARD_IN_HAND; i++) {
+    std::swap(card_id_in_deck[i], card_id_in_deck[i + xorshift64() % (n_unused - i)]);
+  }
 }

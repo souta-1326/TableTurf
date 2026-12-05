@@ -86,6 +86,7 @@ template<class stage> float testplay(
       choice_P2s[i] = agent_P2s[i].get_action(board_P2s[i],board_P1s[i],deck_P2s[i]);
     }
 
+    std::vector<int> opponent_cards_for_P1(num_games);
     for(int i=0;i<num_games;i++){
       //カードを置く
       assert(board_P1s[i].is_valid_placement(true,choice_P1s[i]));
@@ -96,10 +97,13 @@ template<class stage> float testplay(
       board_P1s[i].put_both_cards_without_validation(choice_P1s[i],choice_P2s[i].swap_player());
       board_P2s[i].put_both_cards_without_validation(choice_P2s[i],choice_P1s[i].swap_player());
 
-      //デッキの処理
+      //デッキの処理および相手の使用カード通知
       deck_P1s[i].choose_card_by_card_id(choice_P1s[i].card_id);
       deck_P2s[i].choose_card_by_card_id(choice_P2s[i].card_id);
+      opponent_cards_for_P1[i] = choice_P2s[i].card_id;
+      agent_P2s[i].notify_opponent_card(choice_P1s[i].card_id);
     }
+    agent_P1s.notify_opponent_cards(opponent_cards_for_P1);
 
     if(logging) print_board_log(board_P1s[0],deck_P1s[0],deck_P2s[0]);
   }

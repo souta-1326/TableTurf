@@ -121,6 +121,7 @@ public:
   bool redraw(const Deck &deck) override;
   void set_deck_P1(const Deck &deck_P1) override;
   void set_deck_P2(const Deck &deck_P2) override;
+  void notify_opponent_card(int card_id) override { deck_P2.mark_card_used(card_id); }
   Choice<stage> get_action(const Board<stage> &board_P1, const Board<stage> &board_P2, const Deck &deck) override;
 };
 
@@ -146,8 +147,9 @@ template<class stage> constexpr int AI_ISMCTS<stage>::choice_to_valid_actions_in
 
 template<class stage> std::tuple<int, int, int, Board<stage>, Board<stage>, Deck, Deck> AI_ISMCTS<stage>::selection() {
   Board<stage> simulated_board_P1 = root_board_P1, simulated_board_P2 = root_board_P2;
-  // P1の手札は確定、P2の手札は残り山札からランダムに決定化（Determinization）
-  Deck simulated_deck_P1 = deck_P1, simulated_deck_P2 = Deck(deck_P2, root_board_P1.used_cards_P2);
+  // P1の手札は確定、P2の手札は未使用カードからランダムに決定化（Determinization・O(1)）
+  Deck simulated_deck_P1 = deck_P1, simulated_deck_P2 = deck_P2;
+  simulated_deck_P2.shuffle_hand();
   assert(simulated_deck_P1.get_current_turn() == std::max(1, root_current_turn));
   assert(simulated_deck_P2.get_current_turn() == std::max(1, root_current_turn));
 
@@ -332,6 +334,7 @@ template<class stage> void AI_ISMCTS<stage>::set_deck_P1(const Deck &deck_P1) {
 
 template<class stage> void AI_ISMCTS<stage>::set_deck_P2(const Deck &deck_P2) {
   this->deck_P2 = deck_P2;
+  this->deck_P2.reset();
   valid_actions_P2.clear();
   for (int card_id : deck_P2.get_deck()) {
     for (bool is_SP_attack : {false, true}) {

@@ -64,9 +64,11 @@ template<class stage, class C1, class C2> std::vector<Board<stage>> Battle(C1 &a
     board_P1.put_both_cards_without_validation(choice_P1, choice_P2.swap_player());
     board_P2.put_both_cards_without_validation(choice_P2, choice_P1.swap_player());
 
-    // 使用手札を山札から補充
+    // 使用手札を山札から補充し、相手の使用カードをエージェントへ通知
     deck_P1.choose_card_by_card_id(choice_P1.card_id);
     deck_P2.choose_card_by_card_id(choice_P2.card_id);
+    agent_P1.notify_opponent_card(choice_P2.card_id);
+    agent_P2.notify_opponent_card(choice_P1.card_id);
 
     // 盤面ログを記録
     board_P1_log[current_turn] = board_P1;

@@ -27,9 +27,6 @@ public:
   /// 現在のターン数（1からスタートし、最大12）
   int current_turn;
 
-  /// 各プレイヤーが使用したカードIDの履歴（1-indexed, [1..12]）
-  std::vector<int> used_cards_P1, used_cards_P2;
-
   /// 各プレイヤーの現在の蓄積SPポイント
   int SP_point_P1, SP_point_P2;
 
@@ -152,7 +149,6 @@ public:
 
 template<class stage> Board<stage>::Board()
   : current_turn(1),
-    used_cards_P1(TURN_MAX + 1), used_cards_P2(TURN_MAX + 1),
     SP_point_P1(0), SP_point_P2(0),
     SP_point_used_P1(0), SP_point_used_P2(0),
     pass_time_P1(0), pass_time_P2(0) {
@@ -377,9 +373,7 @@ template<class stage> void Board<stage>::put_both_cards_without_validation(const
   SP_point_P1 = square_SP_burning_P1.count() + pass_time_P1 - SP_point_used_P1;
   SP_point_P2 = square_SP_burning_P2.count() + pass_time_P2 - SP_point_used_P2;
 
-  // 履歴およびターン数を更新
-  used_cards_P1[current_turn] = card_id_P1;
-  used_cards_P2[current_turn] = card_id_P2;
+  // ターン数を更新
   current_turn++;
 
   // 盤面整合性アサーション

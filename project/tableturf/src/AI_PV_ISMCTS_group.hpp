@@ -66,6 +66,7 @@ public:
 
   void set_deck_P1s(const std::vector<Deck> &deck_P1s) override;
   void set_deck_P2s(const std::vector<Deck> &deck_P2s) override;
+  void notify_opponent_cards(const std::vector<int> &card_ids) override;
 };
 
 template<class stage> AI_PV_ISMCTS_Group<stage>::AI_PV_ISMCTS_Group(
@@ -227,6 +228,10 @@ template<class stage> void AI_PV_ISMCTS_Group<stage>::set_deck_P1s(const std::ve
   for(int i=0;i<group_size;i++) searchers[i].set_deck_P1(deck_P1s[i]);
 }
 template<class stage> void AI_PV_ISMCTS_Group<stage>::set_deck_P2s(const std::vector<Deck> &deck_P2s){
-  assert(deck_P2s.size() == group_size);
+  assert(deck_P2s.size() == static_cast<size_t>(group_size));
   for(int i=0;i<group_size;i++) searchers[i].set_deck_P2(deck_P2s[i]);
+}
+template<class stage> void AI_PV_ISMCTS_Group<stage>::notify_opponent_cards(const std::vector<int> &card_ids){
+  assert(card_ids.size() == static_cast<size_t>(group_size));
+  for(int i=0;i<group_size;i++) searchers[i].notify_opponent_card(card_ids[i]);
 }

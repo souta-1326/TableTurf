@@ -109,6 +109,8 @@ void battle_on_splatoon3(){
 
   Battle_Phase current_phase = Battle_Phase::start;
   int current_turn = 0;
+  int last_my_card_id = -1;
+  std::vector<int> opponent_used_cards;
   while(System::Update()){
     if(current_phase == Battle_Phase::start){
       std::cout << "Click your hand" << std::endl;
@@ -137,7 +139,7 @@ void battle_on_splatoon3(){
         //next_cardが山札のカードなのか確かめる
         std::vector<int> my_deck_stock = my_deck.get_stock();
         if(std::count(my_deck_stock.begin(),my_deck_stock.end(),next_card) == 1){
-          my_deck.choose_card_by_card_id(board_P1.used_cards_P1[current_turn-1],next_card);
+          my_deck.choose_card_by_card_id(last_my_card_id,next_card);
           current_phase = Battle_Phase::think_action;
         }
         else{
@@ -151,7 +153,6 @@ void battle_on_splatoon3(){
         int opponent_card = opponent_cards[0];
         Visualizer_Deck::reset_is_clicked();
         //opponent_cardがまだ使われていないカードなのか確かめる
-        std::vector<int> opponent_used_cards = board_P1.used_cards_P2;
         if(std::count(opponent_used_cards.begin(),opponent_used_cards.end(),opponent_card) == 0){
           Visualizer_Stage<stage>::set_P2_card(opponent_card);
           current_phase = Battle_Phase::get_opponent_action;
@@ -172,6 +173,9 @@ void battle_on_splatoon3(){
         assert(board_P2.is_valid_placement(true,choice_P2.swap_player(),0));
         assert(board_P2.is_valid_placement(false,choice_P1.swap_player(),0));
         board_P2.put_both_cards_without_validation(choice_P2.swap_player(),choice_P1.swap_player());
+        last_my_card_id = choice_P1.card_id;
+        opponent_used_cards.push_back(choice_P2.card_id);
+        agent.notify_opponent_card(choice_P2.card_id);
 
         //12ターン経過したら終わり、そうでなければ追加された手札を取得
         if(current_turn > Board<stage>::TURN_MAX) current_phase = Battle_Phase::end;

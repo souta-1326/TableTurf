@@ -43,6 +43,7 @@ template<class stage,class C_Group> std::vector<Board<stage>> Battle(C_Group age
     //デッキの処理
     deck_P1.choose_card_by_card_id(choice_P1.card_id);
     deck_P2.choose_card_by_card_id(choice_P2.card_id);
+    agent.notify_opponent_cards({choice_P2.card_id, choice_P1.card_id});
 
     //盤面ログ
     board_P1_log[current_turn] = board_P1;

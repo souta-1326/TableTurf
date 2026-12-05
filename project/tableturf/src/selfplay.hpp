@@ -88,6 +88,7 @@ template<class stage> float selfplay(
       }
     }
 
+    std::vector<int> opponent_card_ids(group_size);
     for(int i=0;i<num_games;i++){
       //recordsを更新
       records[i*2].push_back({board_P1s[i],false,deck_P1s[i],deck_P2s[i],std::vector<float>(),construct_policy_action_for_learning(policy_actions[i*2],policy_actions_network[i*2],deck_P1s[i]),0.0F});
@@ -102,10 +103,13 @@ template<class stage> float selfplay(
       board_P1s[i].put_both_cards_without_validation(choices[i*2],choices[i*2+1].swap_player());
       board_P2s[i].put_both_cards_without_validation(choices[i*2+1],choices[i*2].swap_player());
 
-      //デッキの処理
+      //デッキの処理および相手の使用カード通知準備
       deck_P1s[i].choose_card_by_card_id(choices[i*2].card_id);
       deck_P2s[i].choose_card_by_card_id(choices[i*2+1].card_id);
+      opponent_card_ids[i*2] = choices[i*2+1].card_id;
+      opponent_card_ids[i*2+1] = choices[i*2].card_id;
     }
+    agents.notify_opponent_cards(opponent_card_ids);
 
     if(logging) print_board_log(board_P1s[0],deck_P1s[0],deck_P2s[0]);
   }
