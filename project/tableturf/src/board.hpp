@@ -189,19 +189,21 @@ template<class stage> constexpr bool Board<stage>::is_valid_placement(const bool
   // SPアタックの場合: コスト不足なら非合法
   if (is_SP_attack && !is_enough_SP_point(is_placement_P1, card_id)) return false;
 
+  const auto &mask = stage::card_placement_mask[card_id][status_id];
+
   // マス重なり判定:
   // SPアタック時は壁やSPマス（hard_square）との重複不可。通常時はすべての既存マス（all_square）との重複不可
-  if ((stage::card_covered_square[card_id][status_id] & (is_SP_attack ? hard_square : all_square)).any()) return false;
+  if ((mask.covered & (is_SP_attack ? hard_square : all_square)).any()) return false;
 
   // 無駄なSPアタックの除外判定
   if (is_SP_attack && detect_unnessesary_SP_attack >= 1 &&
-      (stage::card_covered_square[card_id][status_id] & (detect_unnessesary_SP_attack == 2 ? (is_placement_P1 ? square_P2 : square_P1) : (all_square))).none()) {
+      (mask.covered & (detect_unnessesary_SP_attack == 2 ? (is_placement_P1 ? square_P2 : square_P1) : (all_square))).none()) {
     return false;
   }
 
   // 接敵判定:
   // SPアタック時は自色SPマスに隣接している必要があり、通常置き時は自色陣地（通常またはSP）に隣接している必要がある
-  return (stage::card_around_square[card_id][status_id] &
+  return (mask.around &
           (is_placement_P1 ?
            (is_SP_attack ? square_SP_P1 : square_P1) :
            (is_SP_attack ? square_SP_P2 : square_P2))).any();
@@ -213,10 +215,11 @@ template<class stage> constexpr bool Board<stage>::is_valid_placement(const bool
 
 template<class stage> constexpr bool Board<stage>::is_valid_placement_without_SP_point_validation(const bool is_placement_P1, const int card_id, const int status_id, const bool is_SP_attack, const short detect_unnessesary_SP_attack) const noexcept {
   if (status_id == -1) return !is_SP_attack;
-  if ((stage::card_covered_square[card_id][status_id] & (is_SP_attack ? hard_square : all_square)).any()) return false;
+  const auto &mask = stage::card_placement_mask[card_id][status_id];
+  if ((mask.covered & (is_SP_attack ? hard_square : all_square)).any()) return false;
   if (is_SP_attack && detect_unnessesary_SP_attack >= 1 &&
-      (stage::card_covered_square[card_id][status_id] & (detect_unnessesary_SP_attack == 2 ? (is_placement_P1 ? square_P2 : square_P1) : (all_square))).none()) return false;
-  return (stage::card_around_square[card_id][status_id] &
+      (mask.covered & (detect_unnessesary_SP_attack == 2 ? (is_placement_P1 ? square_P2 : square_P1) : (all_square))).none()) return false;
+  return (mask.around &
           (is_placement_P1 ?
            (is_SP_attack ? square_SP_P1 : square_P1) :
            (is_SP_attack ? square_SP_P2 : square_P2))).any();
@@ -261,100 +264,105 @@ template<class stage> void Board<stage>::put_both_cards_without_validation(const
 }
 
 template<class stage> void Board<stage>::put_both_cards_without_validation(const int card_id_P1, const int status_id_P1, const bool is_SP_attack_P1, const int card_id_P2, const int status_id_P2, const bool is_SP_attack_P2) {
-  const std::bitset<N_SQUARE> &card_covered_square_P1 = stage::card_covered_square[card_id_P1][status_id_P1];
-  const std::bitset<N_SQUARE> &card_covered_square_normal_P1 = stage::card_covered_square_normal[card_id_P1][status_id_P1];
-  const std::bitset<N_SQUARE> &card_covered_square_SP_P1 = stage::card_covered_square_SP[card_id_P1][status_id_P1];
-  const std::bitset<N_SQUARE> &card_covered_square_P2 = stage::card_covered_square[card_id_P2][status_id_P2];
-  const std::bitset<N_SQUARE> &card_covered_square_normal_P2 = stage::card_covered_square_normal[card_id_P2][status_id_P2];
-  const std::bitset<N_SQUARE> &card_covered_square_SP_P2 = stage::card_covered_square_SP[card_id_P2][status_id_P2];
-
   // 1. SPアタックの前処理: コスト消費と相手通常マスの消去
   if (is_SP_attack_P1) {
+    assert(status_id_P1 != -1);
     SP_point_used_P1 += cards[card_id_P1].SP_COST;
-    square_P2 &= ~card_covered_square_P1; // 相手通常マスを上書きクリア
+    square_P2 &= ~stage::card_placement_mask[card_id_P1][status_id_P1].covered; // 相手通常マスを上書きクリア
   }
   if (is_SP_attack_P2) {
+    assert(status_id_P2 != -1);
     SP_point_used_P2 += cards[card_id_P2].SP_COST;
-    square_P1 &= ~card_covered_square_P2;
+    square_P1 &= ~stage::card_placement_mask[card_id_P2][status_id_P2].covered;
   }
 
-  // 2. パス判定
+  // 2. パス判定（status_id != -1 の分岐内でのみ配置テーブルを参照する）
   if (status_id_P1 == -1 && status_id_P2 == -1) {
     pass_time_P1++; pass_time_P2++;
   } else if (status_id_P1 != -1 && status_id_P2 == -1) {
     pass_time_P2++;
-    square_SP_P1 |= card_covered_square_SP_P1;
-    square_P1 |= card_covered_square_P1;
+    square_SP_P1 |= stage::card_covered_square_SP[card_id_P1][status_id_P1];
+    square_P1 |= stage::card_placement_mask[card_id_P1][status_id_P1].covered;
   } else if (status_id_P1 == -1 && status_id_P2 != -1) {
     pass_time_P1++;
-    square_SP_P2 |= card_covered_square_SP_P2;
-    square_P2 |= card_covered_square_P2;
-  }
-  // 3. 両者配置かつ衝突なし
-  else if ((card_covered_square_P1 & card_covered_square_P2).none()) {
-    square_SP_P1 |= card_covered_square_SP_P1;
-    square_SP_P2 |= card_covered_square_SP_P2;
-    square_P1 |= card_covered_square_P1;
-    square_P2 |= card_covered_square_P2;
-  }
-  // 4. 同面積カードの衝突: 重なったマスは壁化
-  else if (cards[card_id_P1].N_SQUARE == cards[card_id_P2].N_SQUARE) {
-    wall_square |= (card_covered_square_SP_P1 & card_covered_square_SP_P2) | (card_covered_square_normal_P1 & card_covered_square_normal_P2);
-    square_SP_P1 |= card_covered_square_SP_P1 & (~card_covered_square_SP_P2);
-    square_SP_P2 |= card_covered_square_SP_P2 & (~card_covered_square_SP_P1);
-    square_P1 |= square_SP_P1 | (card_covered_square_normal_P1 & (~card_covered_square_P2));
-    square_P2 |= square_SP_P2 | (card_covered_square_normal_P2 & (~card_covered_square_P1));
-  }
-  // 5. 異面積の衝突 (P1が小、P2が大): 小さい方が優先
-  // 優先度: 小SP > 大SP > 小通常 > 大通常
-  else if (cards[card_id_P1].N_SQUARE < cards[card_id_P2].N_SQUARE) {
-    std::bitset<N_SQUARE> added_square, removed_square;
-    // 小SP (P1)
-    added_square = card_covered_square_SP_P1;
-    square_SP_P1 |= added_square;
-    square_P1 |= added_square;
-    removed_square = added_square;
-    // 大SP (P2)
-    added_square = card_covered_square_SP_P2 & (~removed_square);
-    square_SP_P2 |= added_square;
-    square_P2 |= added_square;
-    removed_square |= added_square;
-    // 小通常 (P1)
-    added_square = card_covered_square_normal_P1 & (~removed_square);
-    square_P1 |= added_square;
-    removed_square |= added_square;
-    // 大通常 (P2)
-    added_square = card_covered_square_normal_P2 & (~removed_square);
-    square_P2 |= added_square;
-  }
-  // 6. 異面積の衝突 (P2が小、P1が大)
-  else if (cards[card_id_P1].N_SQUARE > cards[card_id_P2].N_SQUARE) {
-    std::bitset<N_SQUARE> added_square, removed_square;
-    // 小SP (P2)
-    added_square = card_covered_square_SP_P2;
-    square_SP_P2 |= added_square;
-    square_P2 |= added_square;
-    removed_square = added_square;
-    // 大SP (P1)
-    added_square = card_covered_square_SP_P1 & (~removed_square);
-    square_SP_P1 |= added_square;
-    square_P1 |= added_square;
-    removed_square |= added_square;
-    // 小通常 (P2)
-    added_square = card_covered_square_normal_P2 & (~removed_square);
-    square_P2 |= added_square;
-    removed_square |= added_square;
-    // 大通常 (P1)
-    added_square = card_covered_square_normal_P1 & (~removed_square);
-    square_P1 |= added_square;
+    square_SP_P2 |= stage::card_covered_square_SP[card_id_P2][status_id_P2];
+    square_P2 |= stage::card_placement_mask[card_id_P2][status_id_P2].covered;
+  } else {
+    const std::bitset<N_SQUARE> &card_covered_square_P1 = stage::card_placement_mask[card_id_P1][status_id_P1].covered;
+    const std::bitset<N_SQUARE> &card_covered_square_normal_P1 = stage::card_covered_square_normal[card_id_P1][status_id_P1];
+    const std::bitset<N_SQUARE> &card_covered_square_SP_P1 = stage::card_covered_square_SP[card_id_P1][status_id_P1];
+    const std::bitset<N_SQUARE> &card_covered_square_P2 = stage::card_placement_mask[card_id_P2][status_id_P2].covered;
+    const std::bitset<N_SQUARE> &card_covered_square_normal_P2 = stage::card_covered_square_normal[card_id_P2][status_id_P2];
+    const std::bitset<N_SQUARE> &card_covered_square_SP_P2 = stage::card_covered_square_SP[card_id_P2][status_id_P2];
+
+    // 3. 両者配置かつ衝突なし
+    if ((card_covered_square_P1 & card_covered_square_P2).none()) {
+      square_SP_P1 |= card_covered_square_SP_P1;
+      square_SP_P2 |= card_covered_square_SP_P2;
+      square_P1 |= card_covered_square_P1;
+      square_P2 |= card_covered_square_P2;
+    }
+    // 4. 同面積カードの衝突: 重なったマスは壁化
+    else if (cards[card_id_P1].N_SQUARE == cards[card_id_P2].N_SQUARE) {
+      wall_square |= (card_covered_square_SP_P1 & card_covered_square_SP_P2) | (card_covered_square_normal_P1 & card_covered_square_normal_P2);
+      square_SP_P1 |= card_covered_square_SP_P1 & (~card_covered_square_SP_P2);
+      square_SP_P2 |= card_covered_square_SP_P2 & (~card_covered_square_SP_P1);
+      square_P1 |= square_SP_P1 | (card_covered_square_normal_P1 & (~card_covered_square_P2));
+      square_P2 |= square_SP_P2 | (card_covered_square_normal_P2 & (~card_covered_square_P1));
+    }
+    // 5. 異面積の衝突 (P1が小、P2が大): 小さい方が優先
+    // 優先度: 小SP > 大SP > 小通常 > 大通常
+    else if (cards[card_id_P1].N_SQUARE < cards[card_id_P2].N_SQUARE) {
+      std::bitset<N_SQUARE> added_square, removed_square;
+      // 小SP (P1)
+      added_square = card_covered_square_SP_P1;
+      square_SP_P1 |= added_square;
+      square_P1 |= added_square;
+      removed_square = added_square;
+      // 大SP (P2)
+      added_square = card_covered_square_SP_P2 & (~removed_square);
+      square_SP_P2 |= added_square;
+      square_P2 |= added_square;
+      removed_square |= added_square;
+      // 小通常 (P1)
+      added_square = card_covered_square_normal_P1 & (~removed_square);
+      square_P1 |= added_square;
+      removed_square |= added_square;
+      // 大通常 (P2)
+      added_square = card_covered_square_normal_P2 & (~removed_square);
+      square_P2 |= added_square;
+    }
+    // 6. 異面積の衝突 (P2が小、P1が大)
+    else if (cards[card_id_P1].N_SQUARE > cards[card_id_P2].N_SQUARE) {
+      std::bitset<N_SQUARE> added_square, removed_square;
+      // 小SP (P2)
+      added_square = card_covered_square_SP_P2;
+      square_SP_P2 |= added_square;
+      square_P2 |= added_square;
+      removed_square = added_square;
+      // 大SP (P1)
+      added_square = card_covered_square_SP_P1 & (~removed_square);
+      square_SP_P1 |= added_square;
+      square_P1 |= added_square;
+      removed_square |= added_square;
+      // 小通常 (P2)
+      added_square = card_covered_square_normal_P2 & (~removed_square);
+      square_P2 |= added_square;
+      removed_square |= added_square;
+      // 大通常 (P1)
+      added_square = card_covered_square_normal_P1 & (~removed_square);
+      square_P1 |= added_square;
+    }
   }
 
   // 7. 周囲8方向のブロック存在フラグを更新
   if (status_id_P1 != -1) {
-    for (int i = 0; i < 8; i++) is_there_a_block_nearby[i] |= stage::card_shifted_square[card_id_P1][status_id_P1][i];
+    const auto &shifted_P1 = stage::card_shifted_square[card_id_P1][status_id_P1];
+    for (int i = 0; i < 8; i++) is_there_a_block_nearby[i] |= shifted_P1[i];
   }
   if (status_id_P2 != -1) {
-    for (int i = 0; i < 8; i++) is_there_a_block_nearby[i] |= stage::card_shifted_square[card_id_P2][status_id_P2][i];
+    const auto &shifted_P2 = stage::card_shifted_square[card_id_P2][status_id_P2];
+    for (int i = 0; i < 8; i++) is_there_a_block_nearby[i] |= shifted_P2[i];
   }
 
   // 8方向すべてブロックで囲まれたマスのビットマスクを計算
@@ -390,20 +398,20 @@ template<class stage> void Board<stage>::put_P1_card_without_validation(const in
 }
 
 template<class stage> void Board<stage>::put_P1_card_without_validation(const int card_id_P1, const int status_id_P1, const bool is_SP_attack_P1) {
-  const std::bitset<N_SQUARE> &card_covered_square_P1 = stage::card_covered_square[card_id_P1][status_id_P1];
-  const std::bitset<N_SQUARE> &card_covered_square_SP_P1 = stage::card_covered_square_SP[card_id_P1][status_id_P1];
-  if (is_SP_attack_P1) {
-    SP_point_used_P1 += cards[card_id_P1].SP_COST;
-    square_P2 &= ~card_covered_square_P1;
-  }
   if (status_id_P1 == -1) {
+    assert(!is_SP_attack_P1);
     pass_time_P1++;
   } else {
+    const std::bitset<N_SQUARE> &card_covered_square_P1 = stage::card_placement_mask[card_id_P1][status_id_P1].covered;
+    const std::bitset<N_SQUARE> &card_covered_square_SP_P1 = stage::card_covered_square_SP[card_id_P1][status_id_P1];
+    if (is_SP_attack_P1) {
+      SP_point_used_P1 += cards[card_id_P1].SP_COST;
+      square_P2 &= ~card_covered_square_P1;
+    }
     square_SP_P1 |= card_covered_square_SP_P1;
     square_P1 |= card_covered_square_P1;
-  }
-  if (status_id_P1 != -1) {
-    for (int i = 0; i < 8; i++) is_there_a_block_nearby[i] |= stage::card_shifted_square[card_id_P1][status_id_P1][i];
+    const auto &shifted_P1 = stage::card_shifted_square[card_id_P1][status_id_P1];
+    for (int i = 0; i < 8; i++) is_there_a_block_nearby[i] |= shifted_P1[i];
   }
   std::bitset<N_SQUARE> are_there_8_blocks_nearby = is_there_a_block_nearby[0];
   for (int i = 1; i < 8; i++) are_there_8_blocks_nearby &= is_there_a_block_nearby[i];
@@ -424,20 +432,20 @@ template<class stage> void Board<stage>::put_P2_card_without_validation(const in
 }
 
 template<class stage> void Board<stage>::put_P2_card_without_validation(const int card_id_P2, const int status_id_P2, const bool is_SP_attack_P2) {
-  const std::bitset<N_SQUARE> &card_covered_square_P2 = stage::card_covered_square[card_id_P2][status_id_P2];
-  const std::bitset<N_SQUARE> &card_covered_square_SP_P2 = stage::card_covered_square_SP[card_id_P2][status_id_P2];
-  if (is_SP_attack_P2) {
-    SP_point_used_P2 += cards[card_id_P2].SP_COST;
-    square_P1 &= ~card_covered_square_P2;
-  }
   if (status_id_P2 == -1) {
+    assert(!is_SP_attack_P2);
     pass_time_P2++;
   } else {
+    const std::bitset<N_SQUARE> &card_covered_square_P2 = stage::card_placement_mask[card_id_P2][status_id_P2].covered;
+    const std::bitset<N_SQUARE> &card_covered_square_SP_P2 = stage::card_covered_square_SP[card_id_P2][status_id_P2];
+    if (is_SP_attack_P2) {
+      SP_point_used_P2 += cards[card_id_P2].SP_COST;
+      square_P1 &= ~card_covered_square_P2;
+    }
     square_SP_P2 |= card_covered_square_SP_P2;
     square_P2 |= card_covered_square_P2;
-  }
-  if (status_id_P2 != -1) {
-    for (int i = 0; i < 8; i++) is_there_a_block_nearby[i] |= stage::card_shifted_square[card_id_P2][status_id_P2][i];
+    const auto &shifted_P2 = stage::card_shifted_square[card_id_P2][status_id_P2];
+    for (int i = 0; i < 8; i++) is_there_a_block_nearby[i] |= shifted_P2[i];
   }
   std::bitset<N_SQUARE> are_there_8_blocks_nearby = is_there_a_block_nearby[0];
   for (int i = 1; i < 8; i++) are_there_8_blocks_nearby &= is_there_a_block_nearby[i];
