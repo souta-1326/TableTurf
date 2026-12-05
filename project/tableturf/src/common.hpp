@@ -126,21 +126,15 @@ template<class stage> std::vector<float> construct_image_vector(const Board<stag
 
   // 4. 未使用カード (P1: ch 41〜40+N_card, P2: ch 41+N_card〜40+2*N_card)
   {
-    // P1の未使用カード（手札＋山札）
-    std::vector<int> card_id_unused_P1 = deck_P1.get_hand();
-    std::vector<int> stock_P1 = deck_P1.get_stock();
-    card_id_unused_P1.insert(card_id_unused_P1.end(), stock_P1.begin(), stock_P1.end());
-    for (int card_id : card_id_unused_P1) {
+    // P1の未使用カード（手札＋山札）をゼロコピー参照
+    for (int card_id : deck_P1.get_unused_span()) {
       int channel_index = 41 + (card_id - 1); // card_idは1-indexed
       std::fill(state_array.begin() + channel_index * (stage::h * stage::w),
                 state_array.begin() + (channel_index + 1) * (stage::h * stage::w), 1);
     }
 
-    // P2の未使用カード（手札＋山札）
-    std::vector<int> card_id_unused_P2 = deck_P2.get_hand();
-    std::vector<int> stock_P2 = deck_P2.get_stock();
-    card_id_unused_P2.insert(card_id_unused_P2.end(), stock_P2.begin(), stock_P2.end());
-    for (int card_id : card_id_unused_P2) {
+    // P2の未使用カード（手札＋山札）をゼロコピー参照
+    for (int card_id : deck_P2.get_unused_span()) {
       int channel_index = 41 + N_card + (card_id - 1);
       std::fill(state_array.begin() + channel_index * (stage::h * stage::w),
                 state_array.begin() + (channel_index + 1) * (stage::h * stage::w), 1);
@@ -204,7 +198,7 @@ template<class stage> std::vector<std::pair<Choice<stage>, float>> construct_pol
   const std::vector<std::pair<Choice<stage>, float>> &policy_action_AI,
   const std::vector<std::pair<Choice<stage>, float>> &policy_action_network,
   const Deck &deck) {
-  std::vector<int> card_id_in_hand = deck.get_hand();
+  const auto card_id_in_hand = deck.get_hand();
   std::vector<short> is_in_hand(N_card + 1);
   for (int card_id : card_id_in_hand) is_in_hand[card_id] = true;
 

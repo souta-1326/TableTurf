@@ -1,9 +1,11 @@
 #pragma once
+#include <algorithm>
+#include <array>
+#include <cassert>
+#include <initializer_list>
+#include <span>
 #include <utility>
 #include <vector>
-#include <string.h>
-#include <cassert>
-#include <algorithm>
 #include "xorshift64.hpp"
 
 /**
@@ -16,12 +18,12 @@
  * - 初手のみ、手札4枚をすべて山札に戻してシャッフル（引き直し / Redraw）することが1回可能です。
  * 
  * 内部データ構造の工夫:
- * - `card_id_in_deck` (サイズ15) の配列を1本使い、内部インデックス範囲で状態をO(1)管理しています:
+ * - `std::array<int, 15>` と `int current_turn`（合計64バイト＝CPUキャッシュライン1本・trivially copyable）
+ *   のみで構成され、コピーや手札取得時のヒープ確保を完全にゼロにしています。
+ * - 配列内のインデックス範囲で状態をO(1)管理しています:
  *   - `[0, 3]`: 現在の手札 (4枚)
  *   - `[4, 15 - current_turn]`: 現在の山札（未ドローのカード）
  *   - `[15 - current_turn + 1, 14]`: 使用済みカード（捨て札）
- * - カード使用時は、山札から1枚選んで手札スロットへ入れ替え、使用済みカードを配列後方へswapして詰めることで、
- *   動的メモリ確保なしで高速にシミュレーション可能です。
  */
 class Deck {
 public:
@@ -31,16 +33,22 @@ public:
 
 private:
   /// デッキ配列 (先頭4枚が手札、中間が山札、末尾が使用済みカード)
-  std::vector<int> card_id_in_deck;
+  std::array<int, N_CARD_IN_DECK> card_id_in_deck;
 
   /// 現在のターン数 (1からスタートし、最大12ターン)
   int current_turn;
 
 public:
   /// デフォルトコンストラクタ（サイズ15、-1埋め）
-  Deck(const std::vector<int> &deck = std::vector<int>(N_CARD_IN_DECK, -1));
+  Deck() noexcept;
+
+  /// 固定長配列・ベクタ・初期化子リストからのコンストラクタ
+  Deck(const std::array<int, N_CARD_IN_DECK> &deck) noexcept;
+  Deck(const std::vector<int> &deck);
+  Deck(std::initializer_list<int> deck);
 
   /// 使用済みカード（used_cards）が既に指定されている途中状態からDeckを構築
+  Deck(const std::array<int, N_CARD_IN_DECK> &deck, const std::vector<int> &used_cards);
   Deck(const std::vector<int> &deck, const std::vector<int> &used_cards);
   Deck(const Deck &deck, const std::vector<int> &used_cards);
 
@@ -78,31 +86,55 @@ public:
   void shuffle_hand();
 
   /// 現在のターン数を取得 (1〜12)
-  constexpr int get_current_turn() const { return current_turn; }
+  constexpr int get_current_turn() const noexcept { return current_turn; }
 
-  /// デッキ全体（15枚）を取得
-  std::vector<int> get_deck() const { return card_id_in_deck; }
+  /// デッキ全体（15枚）への参照をヒープ確保なしで取得
+  const std::array<int, N_CARD_IN_DECK> &get_deck() const noexcept { return card_id_in_deck; }
 
-  /// 現在の手札（先頭4枚）を取得
-  std::vector<int> get_hand() const { return {card_id_in_deck.begin(), card_id_in_deck.begin() + N_CARD_IN_HAND}; }
+  /// 現在の手札（先頭4枚）をヒープ確保なしで取得
+  std::array<int, N_CARD_IN_HAND> get_hand() const noexcept {
+    return {card_id_in_deck[0], card_id_in_deck[1], card_id_in_deck[2], card_id_in_deck[3]};
+  }
+
+  /// 未使用カード（手札＋山札）へのゼロコピー参照ビューを取得
+  std::span<const int> get_unused_span() const noexcept {
+    const int n_unused = std::max(0, N_CARD_IN_DECK - current_turn + 1);
+    return std::span<const int>(card_id_in_deck.data(), static_cast<size_t>(n_unused));
+  }
 
   /// 現在の山札（手札と使用済み札を除く残り）を取得
-  std::vector<int> get_stock() const { return {card_id_in_deck.begin() + N_CARD_IN_HAND, card_id_in_deck.begin() + (N_CARD_IN_DECK - current_turn + 1)}; }
+  std::vector<int> get_stock() const {
+    return {card_id_in_deck.begin() + N_CARD_IN_HAND, card_id_in_deck.begin() + (N_CARD_IN_DECK - current_turn + 1)};
+  }
 
   /// 使用済みカード（捨て札）を取得
-  std::vector<int> get_used_card() const { return {card_id_in_deck.begin() + (N_CARD_IN_DECK - current_turn + 1), card_id_in_deck.end()}; }
+  std::vector<int> get_used_card() const {
+    return {card_id_in_deck.begin() + (N_CARD_IN_DECK - current_turn + 1), card_id_in_deck.end()};
+  }
 
-  const int &operator[](int index) const { return card_id_in_deck[index]; }
-  int &operator[](int index) { return card_id_in_deck[index]; }
+  const int &operator[](int index) const noexcept { return card_id_in_deck[index]; }
+  int &operator[](int index) noexcept { return card_id_in_deck[index]; }
 };
 
-inline Deck::Deck(const std::vector<int> &deck) : card_id_in_deck(deck), current_turn(1) {
-  assert(card_id_in_deck.size() == N_CARD_IN_DECK);
+inline Deck::Deck() noexcept : current_turn(1) {
+  card_id_in_deck.fill(-1);
 }
 
-inline Deck::Deck(const std::vector<int> &deck, const std::vector<int> &used_cards) : card_id_in_deck(deck), current_turn(1) {
-  assert(card_id_in_deck.size() == N_CARD_IN_DECK);
-  current_turn = 1;
+inline Deck::Deck(const std::array<int, N_CARD_IN_DECK> &deck) noexcept
+  : card_id_in_deck(deck), current_turn(1) {}
+
+inline Deck::Deck(const std::vector<int> &deck) : current_turn(1) {
+  assert(deck.size() == static_cast<size_t>(N_CARD_IN_DECK));
+  std::copy(deck.begin(), deck.end(), card_id_in_deck.begin());
+}
+
+inline Deck::Deck(std::initializer_list<int> deck) : current_turn(1) {
+  assert(deck.size() == static_cast<size_t>(N_CARD_IN_DECK));
+  std::copy(deck.begin(), deck.end(), card_id_in_deck.begin());
+}
+
+inline Deck::Deck(const std::array<int, N_CARD_IN_DECK> &deck, const std::vector<int> &used_cards)
+  : card_id_in_deck(deck), current_turn(1) {
   // 使用済みカードを配列の末尾に移動
   for (int i = 0; i < N_CARD_IN_DECK - current_turn + 1; ) {
     if (std::find(used_cards.begin(), used_cards.end(), card_id_in_deck[i]) != used_cards.end()) {
@@ -113,14 +145,14 @@ inline Deck::Deck(const std::vector<int> &deck, const std::vector<int> &used_car
     }
   }
   // 残ったカードの中から手札4枚をランダムに選ぶ（Fisher-Yates風シャッフル）
-  for (int i = 0; i < N_CARD_IN_HAND; i++) {
-    std::swap(card_id_in_deck[i], card_id_in_deck[i + xorshift64() % (N_CARD_IN_DECK - i - (current_turn - 1))]);
-  }
+  shuffle_hand();
 }
 
-inline Deck::Deck(const Deck &deck, const std::vector<int> &used_cards) {
-  *this = Deck(deck.get_deck(), used_cards);
-}
+inline Deck::Deck(const std::vector<int> &deck, const std::vector<int> &used_cards)
+  : Deck(Deck(deck).get_deck(), used_cards) {}
+
+inline Deck::Deck(const Deck &deck, const std::vector<int> &used_cards)
+  : Deck(deck.get_deck(), used_cards) {}
 
 inline void Deck::reset() {
   // 手札4枚をデッキ全15枚からランダムに選別
@@ -134,7 +166,7 @@ inline void Deck::reset() {
 inline void Deck::reset(const std::vector<int> &hand) {
   // 指定された手札4枚を先頭スロット（0〜3）に集める
   for (int i = 0; i < N_CARD_IN_HAND; i++) {
-    int target_index = std::find(card_id_in_deck.begin(), card_id_in_deck.end(), hand[i]) - card_id_in_deck.begin();
+    int target_index = static_cast<int>(std::find(card_id_in_deck.begin(), card_id_in_deck.end(), hand[i]) - card_id_in_deck.begin());
     assert(target_index < N_CARD_IN_DECK);
     std::swap(card_id_in_deck[i], card_id_in_deck[target_index]);
   }
@@ -149,8 +181,8 @@ inline void Deck::choose_card_by_index(int index, int next_card_id) {
     // 補充する山札の位置を決定（指定がなければ山札範囲からランダム選択）
     int next_card_index = 
       (next_card_id == -1 ? 
-       N_CARD_IN_HAND + xorshift64() % (N_CARD_IN_DECK - N_CARD_IN_HAND - current_turn + 1) :
-       std::find(card_id_in_deck.begin(), card_id_in_deck.end(), next_card_id) - card_id_in_deck.begin());
+       N_CARD_IN_HAND + static_cast<int>(xorshift64() % (N_CARD_IN_DECK - N_CARD_IN_HAND - current_turn + 1)) :
+       static_cast<int>(std::find(card_id_in_deck.begin(), card_id_in_deck.end(), next_card_id) - card_id_in_deck.begin()));
 
     assert(N_CARD_IN_HAND <= next_card_index && next_card_index < N_CARD_IN_DECK - current_turn + 1);
 
@@ -164,7 +196,7 @@ inline void Deck::choose_card_by_index(int index, int next_card_id) {
 }
 
 inline void Deck::choose_card_by_card_id(int card_id, int next_card_id) {
-  int index = std::find(card_id_in_deck.begin(), card_id_in_deck.begin() + N_CARD_IN_HAND, card_id) - card_id_in_deck.begin();
+  int index = static_cast<int>(std::find(card_id_in_deck.begin(), card_id_in_deck.begin() + N_CARD_IN_HAND, card_id) - card_id_in_deck.begin());
   assert(index < N_CARD_IN_HAND);
   choose_card_by_index(index, next_card_id);
 }

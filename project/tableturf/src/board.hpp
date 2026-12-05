@@ -241,7 +241,7 @@ template<class stage> std::vector<std::vector<Choice<stage>>> Board<stage>::get_
 
 template<class stage> std::vector<std::vector<std::vector<Choice<stage>>>> Board<stage>::get_valid_choices(const bool is_placement_P1, const Deck &deck, const bool include_pass) const {
   std::vector<std::vector<std::vector<Choice<stage>>>> valid_choices(4);
-  std::vector<int> hand = deck.get_hand();
+  const auto hand = deck.get_hand();
   for (int i = 0; i < Deck::N_CARD_IN_HAND; i++) {
     int card_id = hand[i];
     valid_choices[i] = get_valid_choices(is_placement_P1, card_id, include_pass);

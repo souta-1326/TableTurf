@@ -80,7 +80,7 @@ void MAP_Elites_Parallel<Individual,Feature1,Feature2,Fitness>::steps(const int 
 
     if(run_or_finish_step_count < step_count){
       w.evaluated_deck = map_elites.generate_new_individual();
-      std::vector<int> card_id_in_deck = w.evaluated_deck.get_deck();
+      const auto &card_id_in_deck = w.evaluated_deck.get_deck();
       MPI_Send(card_id_in_deck.data(), Deck::N_CARD_IN_DECK, MPI_INT, w.proc, w.instance_id, MPI_COMM_WORLD);
       run_or_finish_step_count++;
     }

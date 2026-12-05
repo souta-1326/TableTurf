@@ -160,30 +160,14 @@ template<class stage> void Buffer<stage>::write(std::string file_name,bool keep_
 
     //未使用カード
     //P1(N_card,41~(40+N_card))
-    {
-    std::vector<int> card_id_unused;
-    std::vector<int> card_id_in_hand = deck_P1.get_hand();
-    std::vector<int> card_id_in_stock = deck_P1.get_stock();
-    std::copy(card_id_in_hand.begin(),card_id_in_hand.end(),std::back_inserter(card_id_unused));
-    std::copy(card_id_in_stock.begin(),card_id_in_stock.end(),std::back_inserter(card_id_unused));
-
-    for(int card_id:card_id_unused){
+    for(int card_id:deck_P1.get_unused_span()){
       int channel_index = 41+(card_id-1);//card_idが1-indexedなため
       filled_channel_indexes.emplace_back(channel_index);
     }
-    }
     //P2(N_card,(41+N_card)~(40+N_card*2))
-    {
-    std::vector<int> card_id_unused;
-    std::vector<int> card_id_in_hand = deck_P2.get_hand();
-    std::vector<int> card_id_in_stock = deck_P2.get_stock();
-    std::copy(card_id_in_hand.begin(),card_id_in_hand.end(),std::back_inserter(card_id_unused));
-    std::copy(card_id_in_stock.begin(),card_id_in_stock.end(),std::back_inserter(card_id_unused));
-
-    for(int card_id:card_id_unused){
+    for(int card_id:deck_P2.get_unused_span()){
       int channel_index = 41+N_card+(card_id-1);//card_idが1-indexedなため
       filled_channel_indexes.emplace_back(channel_index);
-    }
     }
 
     //filled_channel_indexesの長さを出力し、その後要素を列挙(空白区切り)

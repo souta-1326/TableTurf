@@ -166,13 +166,13 @@ template<class stage> std::tuple<int, int, int, Board<stage>, Board<stage>, Deck
     int n_parent = std::accumulate(N_P1[now_pos].begin(), N_P1[now_pos].end(), 0);
 
     int chosen_index_P1 = -1, chosen_index_P2 = -1;
-    std::vector<int> hand_P1 = simulated_deck_P1.get_hand();
-    std::vector<int> hand_P2 = simulated_deck_P2.get_hand();
+    std::array<int, Deck::N_CARD_IN_HAND> hand_P1 = simulated_deck_P1.get_hand();
+    std::array<int, Deck::N_CARD_IN_HAND> hand_P2 = simulated_deck_P2.get_hand();
     bool is_redraw_phase = (root_current_turn == 0 && now_pos == 0);
     if (is_redraw_phase) assert(W_P1[now_pos].size() == 2 && W_P2[now_pos].size() == 1);
 
     // P1とP2の行動をそれぞれUCBスコア最大化基準で選択
-    std::tuple<bool, int&, std::vector<int>&, std::vector<float>&, std::vector<int>&, std::vector<Choice<stage>>&> looper[2] = {
+    std::tuple<bool, int&, std::array<int, Deck::N_CARD_IN_HAND>&, std::vector<float>&, std::vector<int>&, std::vector<Choice<stage>>&> looper[2] = {
       {true, chosen_index_P1, hand_P1, W_P1[now_pos], N_P1[now_pos], valid_actions_P1},
       {false, chosen_index_P2, hand_P2, W_P2[now_pos], N_P2[now_pos], valid_actions_P2}
     };

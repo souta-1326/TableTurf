@@ -33,7 +33,7 @@ std::string elites_file_name;
 float diff_bonus = 0.001;
 template<class stage> std::tuple<Feature1,Feature2,Fitness> get_features_and_fitness(const Deck &deck){
   //feature1 カードのマス数の平均
-  std::vector<int> card_id_in_deck = deck.get_deck();
+  const auto &card_id_in_deck = deck.get_deck();
   int sum_n_square = 0;
   for(int card_id:card_id_in_deck) sum_n_square += cards[card_id].N_SQUARE;
   float feature1 = float(sum_n_square)/Deck::N_CARD_IN_DECK;

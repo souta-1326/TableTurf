@@ -200,13 +200,13 @@ template<class stage> std::tuple<int,int,int,Board<stage>,Board<stage>,Deck,Deck
     int chosen_index_P1 = -1,chosen_index_P2 = -1;
 
     //P1とP2の手札
-    std::vector<int> card_id_in_hand_P1 = simulated_deck_P1.get_hand();
-    std::vector<int> card_id_in_hand_P2 = simulated_deck_P2.get_hand();
+    std::array<int, Deck::N_CARD_IN_HAND> card_id_in_hand_P1 = simulated_deck_P1.get_hand();
+    std::array<int, Deck::N_CARD_IN_HAND> card_id_in_hand_P2 = simulated_deck_P2.get_hand();
 
     if(is_redraw_node(now_pos)) assert(W_P1[now_pos].size() == 2 && W_P2[now_pos].size() == 1);
 
     
-    std::tuple<bool,int&,std::vector<int>&,std::vector<float>&,std::vector<int>&,std::vector<Choice<stage>>&,std::vector<float>&,std::vector<std::vector<float>>&,std::vector<int>&> looper[2] =
+    std::tuple<bool,int&,std::array<int, Deck::N_CARD_IN_HAND>&,std::vector<float>&,std::vector<int>&,std::vector<Choice<stage>>&,std::vector<float>&,std::vector<std::vector<float>>&,std::vector<int>&> looper[2] =
     {{true,chosen_index_P1,card_id_in_hand_P1,W_P1[now_pos],N_P1[now_pos],valid_actions_P1,P_P1[now_pos],P_card_P1[now_pos],P_card_index_P1},
     {false,chosen_index_P2,card_id_in_hand_P2,W_P2[now_pos],N_P2[now_pos],valid_actions_P2,P_P2[now_pos],P_card_P2[now_pos],P_card_index_P2}};
     for(auto [is_placement_P1,chosen_index,card_id_in_hand,W,N,valid_actions,P,P_card,P_card_index]:looper){
@@ -309,7 +309,7 @@ template<class stage> void AI_PV_ISMCTS<stage>::expansion_action(const int leaf_
   parent_pos.emplace_back(leaf_pos,leaf_index_P1,leaf_index_P2);
 
   //policy_tensorをP,P_cardに反映させる
-  std::tuple<bool,std::vector<float>&,std::vector<std::vector<float>>&,std::vector<int>&,std::vector<int>> looper[2] = 
+  std::tuple<bool,std::vector<float>&,std::vector<std::vector<float>>&,std::vector<int>&,const std::array<int, Deck::N_CARD_IN_DECK>&> looper[2] = 
   {{true,P_P1[now_pos],P_card_P1[now_pos],P_card_index_P1,deck_P1.get_deck()},
   {false,P_P2[now_pos],P_card_P2[now_pos],P_card_index_P2,deck_P2.get_deck()}};
   for(auto [is_placement_P1,P,P_card,P_card_index,card_id_in_deck]:looper){
@@ -442,7 +442,7 @@ template<class stage> void AI_PV_ISMCTS<stage>::set_root(const Board<stage> &boa
   this->root_board_P2 = board_P2;
   //deck内のカード一致チェック
   {
-  std::vector<int> before_card_id_in_deck = deck_P1.get_deck(),now_card_id_in_deck = deck.get_deck();
+  std::array<int, Deck::N_CARD_IN_DECK> before_card_id_in_deck = deck_P1.get_deck(),now_card_id_in_deck = deck.get_deck();
   std::sort(before_card_id_in_deck.begin(),before_card_id_in_deck.end());
   std::sort(now_card_id_in_deck.begin(),now_card_id_in_deck.end());
   assert(before_card_id_in_deck == now_card_id_in_deck);

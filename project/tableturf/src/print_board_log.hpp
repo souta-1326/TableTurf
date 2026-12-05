@@ -16,7 +16,7 @@ template<class stage> void print_board_log(const Board<stage> &board,const Deck 
   {
   std::cout << "Player 1:\n";
   auto valid_choices = board.get_valid_choices(true,deck_P1);
-  std::vector<int> deck_P1_hand = deck_P1.get_hand();
+  const auto deck_P1_hand = deck_P1.get_hand();
 
   std::cout << "Score:" << board.square_count_P1() << std::endl;
   std::cout << "SP:" << board.SP_point_P1 << std::endl; 
@@ -40,7 +40,7 @@ template<class stage> void print_board_log(const Board<stage> &board,const Deck 
   {
   std::cout << "Player 2:\n";
   auto valid_choices = board.get_valid_choices(false,deck_P2);
-  std::vector<int> deck_P2_hand = deck_P2.get_hand();
+  const auto deck_P2_hand = deck_P2.get_hand();
 
   std::cout << "Score:" << board.square_count_P2() << std::endl;
   std::cout << "SP:" << board.SP_point_P2 << std::endl; 

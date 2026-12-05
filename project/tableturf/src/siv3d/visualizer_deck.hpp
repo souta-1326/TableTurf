@@ -70,7 +70,7 @@ std::vector<int> Visualizer_Deck::visualize(const Deck &deck){
     squares_in_deck[i].draw(is_clicked[i] ? card_color_light:card_color);
   }
   //squares_in_card
-  std::vector<int> card_id_in_deck = deck.get_deck();
+  const auto &card_id_in_deck = deck.get_deck();
   for(int i=0;i<Deck::N_CARD_IN_DECK;i++){
     for(int j=0;j<Card::MAX_H;j++){
       for(int k=0;k<Card::MAX_W;k++){
