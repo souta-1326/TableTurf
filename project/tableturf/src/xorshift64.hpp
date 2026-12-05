@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <random>
 
-namespace detail {
+namespace tableturf_detail {
 
 /**
  * @brief SplitMix64 ミキサー（スレッドごとの初期シード拡散用）
@@ -38,7 +38,7 @@ inline std::uint64_t make_thread_seed() {
   return seed == 0 ? 88172645463325252ULL : seed;
 }
 
-} // namespace detail
+} // namespace tableturf_detail
 
 /**
  * @brief スレッドセーフかつロックフリーな高速64ビット擬似乱数生成器 (Xorshift64)
@@ -47,7 +47,7 @@ inline std::uint64_t make_thread_seed() {
  * データ競合やロック待ち・x==0吸収状態を起こさずに高速動作します。
  */
 inline std::uint64_t xorshift64() noexcept {
-  thread_local std::uint64_t x = detail::make_thread_seed();
+  thread_local std::uint64_t x = tableturf_detail::make_thread_seed();
   x ^= x << 13;
   x ^= x >> 7;
   x ^= x << 17;

@@ -179,7 +179,7 @@ template<class stage> Choice<stage> propotional_choice(const std::vector<std::pa
     return policy_action[xorshift64() % policy_action.size()].first;
   }
 
-  thread_local std::mt19937_64 engine(detail::make_thread_seed());
+  thread_local std::mt19937_64 engine(tableturf_detail::make_thread_seed());
   std::uniform_real_distribution<float> rnd(0.0f, sum_policy);
   float r = rnd(engine);
   for (const auto &[choice, policy] : policy_action) {

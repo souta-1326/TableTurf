@@ -18,7 +18,7 @@
 inline std::vector<float> dirichlet_noise(float alpha, int length) {
   if (length <= 0) return {};
 
-  thread_local std::mt19937_64 mt(detail::make_thread_seed());
+  thread_local std::mt19937_64 mt(tableturf_detail::make_thread_seed());
   std::gamma_distribution<float> gamma(alpha, 1.0f);
 
   std::vector<float> x(length);
